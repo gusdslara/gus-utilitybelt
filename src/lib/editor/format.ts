@@ -5,7 +5,6 @@ export type FormatResult = { ok: true; text: string; basic: boolean } | { ok: fa
 
 const prettierPlugins: Record<string, () => Promise<unknown[]>> = {
 	babel: () => Promise.all([import('prettier/plugins/babel'), import('prettier/plugins/estree')]),
-	json: () => Promise.all([import('prettier/plugins/babel'), import('prettier/plugins/estree')]),
 	jsonc: () => Promise.all([import('prettier/plugins/babel'), import('prettier/plugins/estree')]),
 	json5: () => Promise.all([import('prettier/plugins/babel'), import('prettier/plugins/estree')]),
 	typescript: () => Promise.all([import('prettier/plugins/typescript'), import('prettier/plugins/estree')]),
@@ -33,9 +32,9 @@ export async function formatCode(src: string, lang: Language, opts: FormatOption
 			// JSON válido: expande tudo (o Prettier mantém objetos curtos numa linha só).
 			try {
 				const indent = opts.useTabs ? '\t' : tabWidth;
-				return { ok: true, text: JSON.stringify(JSON.parse(src), null, indent) + '\n', basic: false };
-			} catch {
-				/* JSON com erro: o Prettier dá uma mensagem melhor (linha/coluna) */
+				return { ok: true, text: JSON.stringify(JSON.parse(src.trimStart()), null, indent) + '\n', basic: false };
+			} catch (error) {
+				return { ok: false, error: cleanError(String(error)) };
 			}
 		}
 		if (lang.fmt.engine === 'prettier') {

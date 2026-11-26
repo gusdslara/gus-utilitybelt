@@ -11,8 +11,14 @@ import imageFx from './imageFx.ts';
 import imageAi from './imageAi.ts';
 import imageConv from './imageConv.ts';
 import motion from './motion.ts';
+import regex from './regex.ts';
 
-const all = { common, app, api, whatsapp, tools, editor, clipboard, image, imageFx, imageAi, imageConv, motion };
+import textTools from './textTools.ts';
+import systemTools from './systemTools.ts';
+import postal from './postal.ts';
+import fakeData from './fakeData.ts';
+
+const all = { common, app, api, whatsapp, tools, editor, clipboard, image, imageFx, imageAi, imageConv, motion, regex, textTools, systemTools, fakeData, postal };
 type All = typeof all;
 export type Messages = { [K in keyof All]: All[K]['pt'] };
 type Lang = 'pt' | 'en' | 'es' | 'fr';

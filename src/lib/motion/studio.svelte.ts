@@ -3,7 +3,8 @@ import type { MotionLayer, Prop, Scene, Easing, PresetId } from './types.ts';
 import { newScene, newLayer, setKey, removeKey, moveKey, hasKey, serializeScene, parseScene, cloneScene } from './scene.ts';
 import { applyPreset, clearAnimation } from './presets.ts';
 
-const LS_KEY = 'ub_motion_scene';
+import { getProject, initializeProjects, lastProject, markOpened, saveProject, type Project } from '#lib/projects/storage.ts';
+import { projectsUi } from '#lib/projects/ui.svelte.ts';
 const MAX_HISTORY = 80;
 
 export type KeyRef = { layerId: string; path: string; t: number };
@@ -15,6 +16,10 @@ export function getAt(obj: unknown, path: string): unknown {
 
 class Studio {
 	scene = $state<Scene>(newScene());
+	projectId = $state<string | null>(null);
+	saveStatus = $state('');
+	preview?: () => Blob | undefined;
+	private loadGeneration = 0;
 	selectedId = $state<string | null>(null);
 	selectedKey = $state<KeyRef | null>(null);
 	frame = $state(0);
@@ -49,31 +54,60 @@ class Studio {
 
 	// ----- Persistência -----
 
-	load() {
+	async load() {
+		if (this.projectId || projectsUi.request) return;
+		const generation = ++this.loadGeneration;
 		try {
-			const raw = localStorage.getItem(LS_KEY);
-			if (raw) {
-				this.scene = parseScene(raw);
-				this.started = true;
-				this.selectedId = this.scene.layers[0]?.id ?? null;
-			}
+			await initializeProjects();
+			const id = lastProject('motion');
+			const project = id ? await getProject(id) : undefined;
+			if (generation === this.loadGeneration && project && !project.trashed && !project.archived) await this.openProject(project);
 		} catch {
-			/* cena inválida ou sem storage: começa do zero */
+			this.saveStatus = 'Não foi possível restaurar o último Motion.';
 		}
 	}
 
-	private scheduleSave() {
-		clearTimeout(this.saveTimer);
-		this.saveTimer = setTimeout(() => {
-			try {
-				localStorage.setItem(LS_KEY, serializeScene($state.snapshot(this.scene) as Scene));
-			} catch {
-				/* cheio ou bloqueado (imagens grandes) */
-			}
-		}, 400);
+	async openProject(project: Project) {
+		const generation = ++this.loadGeneration;
+		const scene = parseScene(await project.payload.text());
+		if (generation !== this.loadGeneration) return;
+		this.setScene({ ...scene, name: project.title }, false, project.id);
+		this.saveStatus = 'Salvo neste navegador';
 	}
 
-	setScene(s: Scene, keepHistory = false) {
+	private scheduleSave() {
+		if (!this.projectId) {
+			this.projectId = crypto.randomUUID();
+			this.remember();
+		}
+		clearTimeout(this.saveTimer);
+		this.saveStatus = 'Salvando…';
+		this.saveTimer = setTimeout(() => this.flushSave(), 300);
+	}
+
+	private remember() {
+		if (!this.projectId) return;
+		projectsUi.current.motion = this.projectId;
+		markOpened('motion', this.projectId);
+	}
+
+	flushSave() {
+		if (this.saveTimer === undefined || !this.projectId) return;
+		clearTimeout(this.saveTimer);
+		this.saveTimer = undefined;
+		const id = this.projectId, rev = this.rev, scene = $state.snapshot(this.scene) as Scene;
+		const payload = new Blob([serializeScene(scene)], { type: 'application/json' });
+		void saveProject({ id, kind: 'motion', format: 'gusmotion', title: scene.name, payload, preview: this.preview?.(),
+			details: `${scene.width} × ${scene.height} · ${(scene.frames / scene.fps).toFixed(1)} s` }).then(
+			() => { if (this.projectId === id && this.rev === rev) this.saveStatus = 'Salvo neste navegador'; },
+			() => { if (this.projectId === id) this.saveStatus = 'Falha ao salvar o projeto.'; }
+		);
+	}
+
+	setScene(s: Scene, keepHistory = false, projectId?: string) {
+		this.loadGeneration++;
+		this.flushSave();
+		this.pause();
 		if (keepHistory) this.commit('scene');
 		else {
 			this.undoStack = [];
@@ -83,9 +117,12 @@ class Studio {
 		this.scene = s;
 		this.started = true;
 		this.frame = 0;
+		this.projectId = projectId ?? (keepHistory ? this.projectId : crypto.randomUUID());
 		this.selectedId = s.layers[0]?.id ?? null;
 		this.selectedKey = null;
-		this.changed();
+		this.remember();
+		if (projectId) this.rev++;
+		else this.changed();
 	}
 
 	// ----- Histórico -----

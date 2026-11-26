@@ -1,9 +1,14 @@
 <script lang="ts">
 	// Modo Criar do app Motion: palco (Lottie gerado da cena, com alças para mover/escalar/girar),
 	// painel de propriedades com keyframes (◆), presets de animação em um clique, cena e linha do tempo.
-	import { onMount } from 'svelte';
+	import { onMount, untrack } from 'svelte';
+	import { blobDataUrl, clipboardTransfer, readTransfer, transferFromEvent, writeImageTransfer, writeTransfer } from '#lib/clipboard/media.ts';
+	import { canvasToBlob } from '#lib/image/render.ts';
+	import { projectsUi } from '#lib/projects/ui.svelte.ts';
 	import { studio, type KeyRef } from '#lib/motion/studio.svelte.ts';
 	import { evalProp, hasKey, layerBounds, svgToPaths, newScene } from '#lib/motion/scene.ts';
+	import { stagePreview } from '#lib/motion/preview.ts';
+	import { createFrameRenderer } from '#lib/motion/export.ts';
 	import { toLottie } from '#lib/motion/to-lottie.ts';
 	import { PRESETS, TEMPLATES } from '#lib/motion/presets.ts';
 	import { EASINGS } from '#lib/motion/easing.ts';
@@ -14,7 +19,7 @@
 	import Slider from '../image/Slider.svelte';
 	import {
 		Play, Pause, SkipBack, Repeat, Type, Square, Circle, Star, Hexagon, FileCode2, ImagePlus, Undo2, Redo2, Trash, CopyPlus, ArrowUp, ArrowDown,
-		Diamond, Download, Sparkles, Settings2, SlidersHorizontal, Eraser, LayoutTemplate, FilePlus
+		ClipboardPaste, Copy, CopyCheck, Diamond, Download, Sparkles, Settings2, SlidersHorizontal, Eraser, LayoutTemplate, FilePlus
 	} from '@lucide/svelte';
 
 	let { onexport }: { onexport: (json: LottieJSON, name: string) => void } = $props();
@@ -25,9 +30,28 @@
 	let svgInput: HTMLInputElement | undefined = $state();
 	let imgInput: HTMLInputElement | undefined = $state();
 	let stageEl: HTMLDivElement | undefined = $state();
+	let copying = $state(false);
+	let transferStatus = $state('');
 
 	onMount(() => {
-		studio.load();
+		studio.preview = () => studio.scene.layers.length
+			? stagePreview(stageEl, studio.scene.width, studio.scene.height, studio.scene.background) : undefined;
+		void studio.load();
+		return () => { studio.flushSave(); studio.preview = undefined; };
+	});
+
+	$effect(() => {
+		const rename = projectsUi.renamed;
+		untrack(() => { if (rename && rename.id === studio.projectId) { studio.scene.name = rename.title; studio.changed(); } });
+	});
+
+	$effect(() => {
+		if (projectsUi.request?.kind !== 'motion') return;
+		untrack(() => {
+			const request = projectsUi.take('motion');
+			if (request?.project) void studio.openProject(request.project).catch(() => { studio.saveStatus = 'Não foi possível abrir o Motion.'; });
+			else if (request) studio.setScene(newScene({ name: t('motion.untitled') }));
+		});
 	});
 
 	// Lottie compilado da cena: recompila no próximo frame de animação (agrupa várias edições seguidas).
@@ -76,17 +100,50 @@
 		}
 	}
 
-	async function importImage(file: File) {
-		const src = await new Promise<string>((res, rej) => {
-			const fr = new FileReader();
-			fr.onload = () => res(fr.result as string);
-			fr.onerror = rej;
-			fr.readAsDataURL(file);
-		});
+	async function importImage(file: Blob) {
+		const src = await blobDataUrl(file);
 		const bmp = await createImageBitmap(file);
 		const k = Math.min(1, (Math.min(studio.scene.width, studio.scene.height) * 0.8) / Math.max(bmp.width, bmp.height));
-		studio.addLayer('image', { src, width: Math.round(bmp.width * k), height: Math.round(bmp.height * k), name: file.name.replace(/\.\w+$/, '') });
+		const name = file instanceof File ? file.name.replace(/\.\w+$/, '') : t('motion.addImage');
+		studio.addLayer('image', { src, width: Math.max(1, Math.round(bmp.width * k)), height: Math.max(1, Math.round(bmp.height * k)), name });
 		bmp.close();
+	}
+
+	async function pasteTransfer(data?: { image?: Blob; text?: string }) {
+		if (!data) return;
+		try {
+			if (data.image) await importImage(data.image);
+			else if (data.text?.trim()) studio.addLayer('text', { name: t('motion.layerText'), text: data.text });
+		} catch { transferStatus = t('app.media.failed'); }
+	}
+
+	function onPaste(event: ClipboardEvent) {
+		if ((event.target as Element | null)?.closest?.('input, textarea, select, [contenteditable]')) return;
+		const data = transferFromEvent(event) ?? clipboardTransfer();
+		if (!data) return;
+		event.preventDefault();
+		void pasteTransfer(data);
+	}
+
+	async function copyFrame() {
+		if (!compiled || copying) return;
+		copying = true;
+		const json = compiled, frame = f, background = studio.scene.background;
+		try {
+			const image = createFrameRenderer(json, { background }).then(async (renderer) => {
+				try { return await canvasToBlob(await renderer.render(frame)); }
+				finally { renderer.destroy(); }
+			});
+			await writeImageTransfer(image);
+			transferStatus = t('app.media.copied');
+		} catch { transferStatus = t('app.media.failed'); }
+		finally { copying = false; }
+	}
+
+	function copyText() {
+		if (sel?.kind !== 'text' || !sel.text) return;
+		void writeTransfer({ text: sel.text });
+		transferStatus = t('app.media.copied');
 	}
 
 	// ----- Palco: selecionar e arrastar -----
@@ -200,7 +257,12 @@
 		const tg = e.target as HTMLElement;
 		if (tg.closest('input, textarea, select, [contenteditable]')) return;
 		const mod = e.ctrlKey || e.metaKey;
-		if (e.key === ' ') { e.preventDefault(); studio.toggle(); }
+		if (mod && e.key.toLowerCase() === 'c') {
+			if (!studio.started) return;
+			e.preventDefault();
+			if (sel?.kind === 'text' && !e.shiftKey) copyText();
+			else void copyFrame();
+		} else if (e.key === ' ' && !tg.closest('button, a')) { e.preventDefault(); studio.toggle(); }
 		else if (mod && e.key.toLowerCase() === 'z') { e.preventDefault(); e.shiftKey ? studio.redo() : studio.undo(); }
 		else if (mod && e.key.toLowerCase() === 'y') { e.preventDefault(); studio.redo(); }
 		else if (mod && e.key.toLowerCase() === 'd') { e.preventDefault(); studio.duplicateLayer(); }
@@ -212,14 +274,16 @@
 	}
 </script>
 
-<svelte:window onkeydown={onKey} />
+<svelte:window onkeydown={onKey} onpaste={onPaste} />
+<span class="sr-only" role="status">{transferStatus}</span>
 <input bind:this={svgInput} type="file" accept=".svg,image/svg+xml" hidden onchange={(e) => { const fl = (e.target as HTMLInputElement).files?.[0]; if (fl) importSvg(fl); (e.target as HTMLInputElement).value = ''; }} />
-<input bind:this={imgInput} type="file" accept="image/*" hidden onchange={(e) => { const fl = (e.target as HTMLInputElement).files?.[0]; if (fl) importImage(fl); (e.target as HTMLInputElement).value = ''; }} />
+<input bind:this={imgInput} type="file" accept="image/*" hidden onchange={(e) => { const fl = (e.target as HTMLInputElement).files?.[0]; if (fl) void importImage(fl).catch(() => { transferStatus = t('app.media.failed'); }); (e.target as HTMLInputElement).value = ''; }} />
 
 {#if !studio.started}
 	<div class="gallery">
 		<h2><LayoutTemplate size={20} />{t('motion.templatesTitle')}</h2>
 		<p class="muted">{t('motion.templatesHint')}</p>
+		<button class="btn ghost sm" onclick={async () => pasteTransfer(await readTransfer())}><ClipboardPaste size={16} />{t('app.media.paste')}</button>
 		<div class="tpls">
 			<button class="tpl blank" onclick={() => studio.setScene(newScene({ name: t('motion.untitled') }))}><FilePlus size={28} /><strong>{t('motion.blank')}</strong></button>
 			{#each TEMPLATES as tp (tp.id)}
@@ -244,6 +308,9 @@
 			<span class="sep"></span>
 			<button class="btn icon ghost sm" aria-label={t('image.cmd.undo')} disabled={!studio.canUndo} onclick={() => studio.undo()}><Undo2 size={16} /></button>
 			<button class="btn icon ghost sm" aria-label={t('image.cmd.redo')} disabled={!studio.canRedo} onclick={() => studio.redo()}><Redo2 size={16} /></button>
+			<button class="btn icon sm" title={t('app.media.paste')} aria-label={t('app.media.paste')} onclick={async () => pasteTransfer(await readTransfer())}><ClipboardPaste size={16} /></button>
+			<button class="btn icon sm" title={t('app.media.copyText')} aria-label={t('app.media.copyText')} disabled={sel?.kind !== 'text'} onclick={copyText}><Copy size={16} /></button>
+			<button class="btn icon sm" title={t('app.media.copyFrame')} aria-label={t('app.media.copyFrame')} disabled={!compiled || copying} onclick={copyFrame}><CopyCheck size={16} /></button>
 			<span class="sp"></span>
 			<button class="btn ghost sm" onclick={() => { studio.started = false; }}><LayoutTemplate size={15} /><span class="hide-sm">{t('motion.templatesShort')}</span></button>
 			<button class="btn primary sm" onclick={() => compiled && onexport(compiled, studio.scene.name)}><Download size={15} />{t('motion.export')}</button>

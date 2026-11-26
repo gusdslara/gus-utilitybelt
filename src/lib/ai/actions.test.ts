@@ -3,6 +3,8 @@
 import { describe, expect, test } from 'bun:test';
 import { actions, callAction, listActions } from './actions.ts';
 import { describeAction, prepareInput } from './schema.ts';
+import { parsePickerDate } from '../tools/time.ts';
+import { buildUrlQuery, parseUrlQuery } from '../tools/url-query.ts';
 
 const ok = async (name: string, input: unknown = {}) => {
 	const r = await callAction(name, input);
@@ -57,6 +59,10 @@ describe('resultados', () => {
 	test('SHA-256', async () => {
 		expect((await ok('hash_digest', { text: 'abc' })).digest).toBe('ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad');
 	});
+	test('MD5 em hexadecimal e Base64URL', async () => {
+		expect((await ok('hash_digest', { text: 'abc', algorithm: 'MD5' })).digest).toBe('900150983cd24fb0d6963f7d28e17f72');
+		expect((await ok('hash_digest', { text: 'abc', algorithm: 'MD5', encoding: 'base64url' })).digest).toBe('kAFQmDzST7DWlj99KOF_cg');
+	});
 	test('UUID v7 gera e inspeciona', async () => {
 		const [u] = (await ok('uuid_generate', { version: 7 })).uuids;
 		const info = await ok('uuid_inspect', { uuid: u });
@@ -69,6 +75,13 @@ describe('resultados', () => {
 		expect(r.next).toHaveLength(3);
 		expect(new Date(r.next[0]).getUTCHours()).toBe(9);
 		expect((await ok('cron_explain', { expression: '* *' })).valid).toBe(false);
+	});
+	test('cron em português descreve dias úteis e mantém restrições de calendário', async () => {
+		const translate = async (expression: string) => (await ok('cron_explain', { expression, language: 'pt', timezone: 'UTC' })).description;
+		expect(await translate('0 12 * * 1-5')).toBe('Às 12:00, de segunda a sexta-feira');
+		expect(await translate('* * * * 1-5')).toBe('Executa a cada minuto, de segunda a sexta-feira.');
+		expect(await translate('*/15 * * 1 *')).toContain('mês 1');
+		expect(await translate('0 12 1 * 5')).toContain('dia do mês 1 ou dia da semana 5');
 	});
 	test('regex com grupos nomeados e substituição', async () => {
 		const r = await ok('regex_test', { pattern: '(?<a>\\d{4})-(\\d{2})', text: 'x 2026-11 y', replacement: '$2/$<a>' });
@@ -90,14 +103,103 @@ describe('resultados', () => {
 		const e = (await ok('base64', { text: 'ação ✓' })).result;
 		expect((await ok('base64', { text: e, mode: 'decode' })).result).toBe('ação ✓');
 	});
+	test('URL usa %20 para espaços e preserva sinais de mais literais', async () => {
+		const { result } = await ok('url_encode', { text: 'a + b' });
+		expect(result).toBe('a%20%2B%20b');
+		expect((await ok('url_encode', { text: result, mode: 'decode' })).result).toBe('a + b');
+	});
+	test('entidades HTML nomeadas e numéricas', async () => {
+		const text = '<strong>café & chá ☕</strong>';
+		const { result } = await ok('html_entities', { text });
+		expect(result).toContain('&lt;strong&gt;');
+		expect((await ok('html_entities', { text: result, mode: 'decode' })).result).toBe(text);
+		expect((await ok('html_entities', { text: '&copy; &#169; &#x1F600;', mode: 'decode' })).result).toBe('© © 😀');
+	});
+	test('escape de string preserva aspas, barras e quebras de linha', async () => {
+		const text = 'Ele disse "olá".\nC:\\tmp\\café.txt';
+		const { result } = await ok('string_escape', { text });
+		expect(result).toBe(JSON.stringify(text));
+		expect((await ok('string_escape', { text: result, mode: 'decode' })).result).toBe(text);
+		expect((await callAction('string_escape', { text: '42', mode: 'decode' })).ok).toBe(false);
+	});
 	test('JWT', async () => {
 		const r = await ok('jwt_decode', { token: 'Bearer eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIiwiZXhwIjoxfQ.sig' });
+		expect(r.header.alg).toBe('HS256');
 		expect(r.payload.sub).toBe('1');
+		expect(r.signature).toBe('sig');
+		expect(r.times.expiresAt).toBe('1970-01-01T00:00:01.000Z');
 		expect(r.expired).toBe(true);
+		expect(r.verified).toBe(false);
+		expect((await callAction('jwt_decode', { token: 'e30.bnVsbA.sig' })).ok).toBe(false);
 	});
 	test('timestamp', async () => {
 		expect((await ok('timestamp_convert', { value: '1735689600' })).iso).toBe('2025-01-01T00:00:00.000Z');
 		expect((await ok('timestamp_convert', { value: '1735689600000' })).unixSeconds).toBe(1735689600);
+		const date = await ok('timestamp_convert', { value: '2025-01-01T00:00:00Z', timezone: 'America/Cuiaba' });
+		expect(date.unixSeconds).toBe(1735689600);
+		expect(date.local).toContain('20:00:00');
+		expect((await ok('timestamp_convert', { value: '1500', unit: 'milliseconds' })).iso).toBe('1970-01-01T00:00:01.500Z');
+		expect(parsePickerDate('2025-01-01T00:00', true)?.getTime()).toBe(1735689600000);
+		expect(parsePickerDate('2025-02-30T12:00', true)).toBeNull();
+	});
+	test('parser de URL preserva parâmetros repetidos, vazios e o fragmento', async () => {
+		const source = 'https://example.com/caminho?tag=web&tag=api&busca=caf%C3%A9+com+leite&vazio#secao';
+		const result = await ok('url_parse', { url: source });
+		expect(result.base).toBe('https://example.com/caminho');
+		expect(result.fragment).toBe('#secao');
+		expect(result.parameters).toEqual([
+			{ key: 'tag', value: 'web' }, { key: 'tag', value: 'api' },
+			{ key: 'busca', value: 'café com leite' }, { key: 'vazio', value: '' }
+		]);
+		const parsed = parseUrlQuery(source);
+		expect(buildUrlQuery(parsed, parsed.parameters)).toBe(source);
+		expect(buildUrlQuery(parsed, [{ key: 'x', value: '&=#' }])).toBe('https://example.com/caminho?x=%26%3D%23#secao');
+		expect(buildUrlQuery(parsed, [])).toBe('https://example.com/caminho#secao');
+		expect(buildUrlQuery(parseUrlQuery('tag=web'), [{ key: 'tag', value: 'api' }])).toBe('tag=api');
+	});
+	test('dados fictícios incluem os cinco tipos padrão com valores de teste', async () => {
+		const { records } = await ok('fake_data_generate', { count: 5 });
+		expect(records).toHaveLength(5);
+		for (const [index, row] of records.entries()) {
+			expect(Object.keys(row)).toEqual(['nome', 'email', 'cep', 'cartao', 'descricao']);
+			expect(row.nome).toMatch(/\S+ \S+/);
+			const localPart = row.nome.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replaceAll(' ', '.');
+			expect(row.email).toBe(`${localPart}.${index + 1}@example.test`);
+			expect(row.cep).toMatch(/^\d{5}-\d{3}$/);
+			expect(['4242424242424242', '5555555555554444', '378282246310005', '4000000760000002']).toContain(row.cartao);
+			expect(row.descricao).toMatch(/\S+.+\.$/);
+		}
+	});
+	test('CPF e CNPJ fictícios têm máscara e dígitos verificadores válidos', async () => {
+		const { records } = await ok('fake_data_generate', { count: 15, fields: [
+			{ key: 'cpf', type: 'cpf' }, { key: 'cnpj', type: 'cnpj' }
+		] });
+		for (const row of records) {
+			expect(row.cpf).toMatch(/^\d{3}\.\d{3}\.\d{3}-\d{2}$/);
+			expect(row.cnpj).toMatch(/^\d{2}\.\d{3}\.\d{3}\/\d{4}-\d{2}$/);
+			expect((await ok('cpf_validate', { value: row.cpf })).valid).toBe(true);
+			expect((await ok('cnpj_validate', { value: row.cnpj })).valid).toBe(true);
+		}
+	});
+	test('dados fictícios aceitam campos personalizados e protegem contra chaves duplicadas', async () => {
+		const { records } = await ok('fake_data_generate', {
+			count: 2,
+			fields: [
+				{ key: ' id ', type: 'sequence' }, { key: 'publicado', type: 'boolean' },
+				{ key: '__proto__', type: 'text', value: 'teste' }, { key: 'criado', type: 'date' }
+			]
+		});
+		expect(records.map((row: Record<string, unknown>) => row.id)).toEqual([1, 2]);
+		expect(typeof records[0].publicado).toBe('boolean');
+		expect(Object.hasOwn(records[0], '__proto__')).toBe(true);
+		expect(records[0].__proto__).toBe('teste');
+		expect(records[0].criado).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+		for (const fields of [
+			[], [{ key: 'x', type: 'uuid' }, { key: ' x ', type: 'sequence' }], [{ key: 'x', type: 'unknown' }]
+		]) {
+			const result = await callAction('fake_data_generate', { fields });
+			expect(!result.ok && result.error.code).toBe('invalid_input');
+		}
 	});
 	test('QR e código de barras', async () => {
 		expect((await ok('qr_generate', { text: 'oi' })).svg).toStartWith('<svg');

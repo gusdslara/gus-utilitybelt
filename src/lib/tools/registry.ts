@@ -3,21 +3,22 @@
 import { t } from '#lib/i18n/index.svelte.ts';
 
 export type ToolId =
-	| 'senhas' | 'hmac'
-	| 'uuid' | 'cron' | 'regex'
-	| 'lorem' | 'qr' | 'barcode'
+	| 'senhas' | 'hmac' | 'hash' | 'jwt'
+	| 'uuid' | 'regex' | 'encode'
+	| 'timestamp' | 'cron' | 'url-query'
+	| 'fake-data' | 'lorem' | 'qr' | 'barcode'
 	| 'whatsapp' | 'wa-hmac' | 'wamid'
-	| 'cpf-cnpj';
+	| 'cpf-cnpj' | 'cep';
 
-export type CategoryId = 'editor' | 'seguranca' | 'dev' | 'conteudo' | 'whatsapp' | 'documentos';
+export type CategoryId = 'editor' | 'seguranca' | 'dev' | 'sistema' | 'conteudo' | 'whatsapp' | 'documentos';
 export type Category = { id: Exclude<CategoryId, 'editor'>; tools: ToolId[] };
 
 export const categories: Category[] = [
-	{ id: 'seguranca', tools: ['senhas', 'hmac'] },
-	{ id: 'dev', tools: ['uuid', 'cron', 'regex'] },
-	{ id: 'conteudo', tools: ['lorem', 'qr', 'barcode'] },
-	{ id: 'whatsapp', tools: ['whatsapp', 'wa-hmac', 'wamid'] },
-	{ id: 'documentos', tools: ['cpf-cnpj'] }
+	{ id: 'seguranca', tools: ['senhas', 'hmac', 'jwt', 'hash'] },
+	{ id: 'dev', tools: ['regex', 'uuid', 'encode'] },
+	{ id: 'sistema', tools: ['timestamp', 'cron', 'url-query'] },
+	{ id: 'conteudo', tools: ['lorem', 'fake-data', 'cpf-cnpj', 'cep', 'qr', 'barcode'] },
+	{ id: 'whatsapp', tools: ['whatsapp', 'wa-hmac', 'wamid'] }
 ];
 
 export const categoryLabel = (id: Category['id']) => t(`app.categories.${id}`);

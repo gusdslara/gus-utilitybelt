@@ -2,8 +2,8 @@
 // a dock e a ponte de IA (app_open), e refletido na URL (?app=…&tool=…) para links diretos.
 import { categories, type CategoryId, type ToolId } from '#lib/tools/registry.ts';
 
-export type AppId = 'editor' | 'image' | 'motion' | 'clipboard' | 'api' | CategoryId;
-export const APP_IDS: AppId[] = ['editor', 'image', 'motion', 'clipboard', 'api', ...categories.map((c) => c.id)];
+export type AppId = 'editor' | 'image' | 'motion' | 'diagram' | 'clipboard' | 'api' | CategoryId;
+export const APP_IDS: AppId[] = ['editor', 'image', 'motion', 'diagram', 'clipboard', 'api', 'documentos', ...categories.map((c) => c.id)];
 export const TOOL_IDS: ToolId[] = categories.flatMap((c) => c.tools);
 
 class UiState {
@@ -18,7 +18,7 @@ class UiState {
 	/** Formato inicial do conversor (?to=webp). */
 	convertTo = $state<string | null>(null);
 	/** Estado inicial da página (rotas de SEO): o que for igual a isso não vai para a URL. */
-	defaults: { app: AppId; imageMode: 'edit' | 'convert'; convertTo: string | null; motionMode: 'create' | 'view' } = { app: 'editor', imageMode: 'edit', convertTo: null, motionMode: 'create' };
+	defaults: { app: AppId; tool?: ToolId | null; imageMode: 'edit' | 'convert'; convertTo: string | null; motionMode: 'create' | 'view' } = { app: 'editor', imageMode: 'edit', convertTo: null, motionMode: 'create' };
 	/** Modo automação: esconde a dock e o texto de introdução na tela API e IA (para IAs/scripts). */
 	automation = $state(false);
 
@@ -27,10 +27,11 @@ class UiState {
 		return this.automation && this.current === 'api';
 	}
 
-	select(id: AppId, tool?: ToolId | null) {
+	select(id: AppId, tool?: ToolId | null): void {
+		if (id === 'documentos') return this.select('conteudo', 'cpf-cnpj');
 		this.current = id;
 		const c = categories.find((x) => x.id === id);
-		this.openTool = c ? (tool && c.tools.includes(tool) ? tool : c.tools[0]) : null;
+		this.openTool = tool && c?.tools.includes(tool) ? tool : null;
 	}
 
 	/** Abre uma ferramenta pelo id, descobrindo a categoria. */
@@ -54,19 +55,20 @@ class UiState {
 		if (mode === 'create' || mode === 'view') this.motionMode = mode;
 		const to = url.searchParams.get('to');
 		if (to && /^[a-z0-9]{2,5}$/.test(to)) this.convertTo = to;
-		if (tool && TOOL_IDS.includes(tool) && (!app || app === categories.find((c) => c.tools.includes(tool))?.id)) this.openToolById(tool);
+		const toolCategory = tool && categories.find((c) => c.tools.includes(tool))?.id;
+		if (tool && toolCategory && (!app || app === toolCategory || (app === 'dev' && tool === 'cron'))) this.openToolById(tool);
 		else if (app && APP_IDS.includes(app)) this.select(app);
 	}
 
 	toSearch() {
 		const p = new URLSearchParams();
-		if (this.current !== this.defaults.app) p.set('app', this.current);
+		if (this.current !== this.defaults.app || (this.defaults.tool && !this.openTool)) p.set('app', this.current);
 		if (this.current === 'image') {
 			if (this.imageMode !== this.defaults.imageMode) p.set('mode', this.imageMode);
 			if (this.imageMode === 'convert' && this.convertTo && this.convertTo !== this.defaults.convertTo) p.set('to', this.convertTo);
 		}
 		if (this.current === 'motion' && this.motionMode !== this.defaults.motionMode) p.set('mode', this.motionMode);
-		if (this.openTool) p.set('tool', this.openTool);
+		if (this.openTool && this.openTool !== this.defaults.tool) p.set('tool', this.openTool);
 		if (this.chromeless) p.set('automation', '1');
 		const s = p.toString();
 		return s ? `?${s}` : '';

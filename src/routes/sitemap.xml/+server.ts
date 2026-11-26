@@ -3,6 +3,7 @@ import { SEO_PAGES, alternatesOf } from '#lib/seo/pages.ts';
 import { LANG_TAG } from '#lib/seo/jsonld.ts';
 import { abs } from '#lib/seo/site.ts';
 
+import { utilities } from '#lib/seo/utilities.ts';
 export const prerender = true;
 
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -18,7 +19,7 @@ function sitemapXml(lastmod = new Date().toISOString().slice(0, 10)): string {
 		return `  <url>\n    <loc>${esc(abs('/' + p.slug))}</loc>\n    <lastmod>${lastmod}</lastmod>\n${links}\n  </url>`;
 	});
 	const home = `  <url>\n    <loc>${esc(abs('/'))}</loc>\n    <lastmod>${lastmod}</lastmod>\n  </url>`;
-	return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">\n${[home, ...urls].join('\n')}\n</urlset>\n`;
+	return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">\n${[home, ...utilities.map(({ slug }) => '<url><loc>' + esc(abs(slug)) + '</loc></url>'), ...urls].join('\n')}\n</urlset>\n`;
 }
 
 export function GET() {

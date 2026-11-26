@@ -26,13 +26,6 @@ export default ns({
 			next: 'Próximas execuções', copy: 'Copiar expressão',
 			hintFields: 'Campos: minuto hora dia-do-mês mês dia-da-semana (0 = domingo). Suporta', hintLists: ', listas', hintRanges: ', intervalos', hintSteps: 'e passos'
 		},
-		regex: {
-			sampleText: 'Lançado em 2026-11-22 e revisado em 2025-03-01.\nOutro evento: 1999-12-31.',
-			templates: 'Modelos:', email: 'E-mail', isoDate: 'Data ISO', hexColor: 'Hex color',
-			flags: { g: 'global', i: 'ignorar caixa', m: 'multilinha', s: 'dotAll', u: 'unicode' },
-			pattern: 'Expressão regular', matches: '{count} correspondência(s)', testText: 'Texto de teste', highlight: 'Destaque',
-			groups: 'Grupos capturados', replacement: 'Substituição (use $1, $<nome>)', copy: 'Copiar /regex/'
-		},
 		lorem: {
 			unit: 'Unidade', size: 'Tamanho', custom: 'Personalizado',
 			units: { paragraphs: 'parágrafos', sentences: 'frases', words: 'palavras' },
@@ -87,13 +80,6 @@ export default ns({
 			fieldsAria: 'Cron fields', expression: 'Expression', timezone: 'Time zone (IANA)', fieldCount: 'The expression must have exactly 5 fields.',
 			next: 'Next runs', copy: 'Copy expression',
 			hintFields: 'Fields: minute hour day-of-month month day-of-week (0 = Sunday). Supports', hintLists: ', lists', hintRanges: ', ranges', hintSteps: 'and steps'
-		},
-		regex: {
-			sampleText: 'Released on 2026-11-22 and revised on 2025-03-01.\nAnother event: 1999-12-31.',
-			templates: 'Templates:', email: 'Email', isoDate: 'ISO date', hexColor: 'Hex color',
-			flags: { g: 'global', i: 'ignore case', m: 'multiline', s: 'dotAll', u: 'unicode' },
-			pattern: 'Regular expression', matches: '{count} match(es)', testText: 'Test text', highlight: 'Highlight',
-			groups: 'Captured groups', replacement: 'Replacement (use $1, $<name>)', copy: 'Copy /regex/'
 		},
 		lorem: {
 			unit: 'Unit', size: 'Size', custom: 'Custom',
@@ -150,13 +136,6 @@ export default ns({
 			next: 'Próximas ejecuciones', copy: 'Copiar expresión',
 			hintFields: 'Campos: minuto hora día-del-mes mes día-de-la-semana (0 = domingo). Admite', hintLists: ', listas', hintRanges: ', rangos', hintSteps: 'y pasos'
 		},
-		regex: {
-			sampleText: 'Lanzado el 2026-11-22 y revisado el 2025-03-01.\nOtro evento: 1999-12-31.',
-			templates: 'Plantillas:', email: 'Correo', isoDate: 'Fecha ISO', hexColor: 'Color hex',
-			flags: { g: 'global', i: 'ignorar mayúsculas', m: 'multilínea', s: 'dotAll', u: 'unicode' },
-			pattern: 'Expresión regular', matches: '{count} coincidencia(s)', testText: 'Texto de prueba', highlight: 'Resaltado',
-			groups: 'Grupos capturados', replacement: 'Reemplazo (usa $1, $<nombre>)', copy: 'Copiar /regex/'
-		},
 		lorem: {
 			unit: 'Unidad', size: 'Tamaño', custom: 'Personalizado',
 			units: { paragraphs: 'párrafos', sentences: 'frases', words: 'palabras' },
@@ -211,13 +190,6 @@ export default ns({
 			fieldsAria: 'Champs cron', expression: 'Expression', timezone: 'Fuseau horaire (IANA)', fieldCount: 'L’expression doit comporter exactement 5 champs.',
 			next: 'Prochaines exécutions', copy: 'Copier l’expression',
 			hintFields: 'Champs : minute heure jour-du-mois mois jour-de-la-semaine (0 = dimanche). Prend en charge', hintLists: ', les listes', hintRanges: ', les plages', hintSteps: 'et les pas'
-		},
-		regex: {
-			sampleText: 'Publié le 2026-11-22 et révisé le 2025-03-01.\nAutre événement : 1999-12-31.',
-			templates: 'Modèles :', email: 'E-mail', isoDate: 'Date ISO', hexColor: 'Couleur hex',
-			flags: { g: 'global', i: 'ignorer la casse', m: 'multiligne', s: 'dotAll', u: 'unicode' },
-			pattern: 'Expression régulière', matches: '{count} correspondance(s)', testText: 'Texte de test', highlight: 'Surlignage',
-			groups: 'Groupes capturés', replacement: 'Remplacement (utilisez $1, $<nom>)', copy: 'Copier /regex/'
 		},
 		lorem: {
 			unit: 'Unité', size: 'Taille', custom: 'Personnalisé',

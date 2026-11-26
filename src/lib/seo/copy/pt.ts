@@ -189,9 +189,9 @@ export const pt: Copy = {
 	hubs: {
 		converter: {
 			label: 'Conversor de imagens',
-			title: 'Conversor de imagens online grátis e sem upload',
+			title: 'Conversor de imagens em massa, grátis e sem upload',
 			description: 'Converta JPG, PNG, WebP, AVIF, HEIC, GIF, TIFF, PSD e SVG no navegador. Conversão em lote, compressão e redimensionamento, sem upload e sem cadastro.',
-			h1: 'Conversor de imagens online e grátis',
+			h1: 'Conversor de imagens em massa online',
 			lead: 'Converta imagens entre 11 formatos de entrada e 11 de saída direto no navegador. Os arquivos são processados no seu aparelho, nunca enviados, e dá para converter uma pasta inteira de uma vez.',
 			sections: [
 				{ h2: 'Formatos que ele lê e gera', body: [
