@@ -5,7 +5,7 @@ export default ns({
 	pt: {
 		directory: { title: 'Diretório de ferramentas', empty: 'Nenhuma ferramenta encontrada.', apps: 'Aplicativos' },
 		meta: { title: 'Gus Utility Belt', description: 'Um espaço de trabalho para devs com ferramentas de texto, imagem, código e automação. Rápido, privado e direto no navegador.' },
-		dock: { label: 'Ferramentas', editor: 'Editor', image: 'Imagem', motion: 'Motion', diagram: 'Diagramas', clipboard: 'Clipboard', clipboardCount: 'Clipboard ({count} itens)', api: 'API e IA', language: 'Idioma: {name}' },
+		dock: { label: 'Ferramentas', editor: 'Editor', image: 'Imagem', motion: 'Motion', diagram: 'Diagramas', pdf: 'PDF e Scanner', clipboard: 'Clipboard', clipboardCount: 'Clipboard ({count} itens)', api: 'API e IA', language: 'Idioma: {name}' },
 		media: { copyText: 'Copiar texto da camada', copyFrame: 'Copiar quadro como imagem', copyImage: 'Copiar imagem incorporada', paste: 'Colar texto ou imagem', failed: 'Não foi possível transferir o conteúdo.', copied: 'Conteúdo copiado.' },
 		toolsCount: '{count} ferramentas',
 		categories: { seguranca: 'Segurança', dev: 'Dev', conteudo: 'Conteúdo', whatsapp: 'WhatsApp', documentos: 'Documentos', sistema: 'Tempo, Redes e Sistema' },
@@ -34,7 +34,7 @@ export default ns({
 	en: {
 		directory: { title: 'Tool directory', empty: 'No tools found.', apps: 'Apps' },
 		meta: { title: 'Gus Utility Belt', description: 'A developer workspace with tools for text, images, code, and automation. Fast, private, and right in your browser.' },
-		dock: { label: 'Tools', editor: 'Editor', image: 'Image', motion: 'Motion', diagram: 'Diagrams', clipboard: 'Clipboard', clipboardCount: 'Clipboard ({count} items)', api: 'API & AI', language: 'Language: {name}' },
+		dock: { label: 'Tools', editor: 'Editor', image: 'Image', motion: 'Motion', diagram: 'Diagrams', pdf: 'PDF & Scanner', clipboard: 'Clipboard', clipboardCount: 'Clipboard ({count} items)', api: 'API & AI', language: 'Language: {name}' },
 		media: { copyText: 'Copy layer text', copyFrame: 'Copy frame as image', copyImage: 'Copy embedded image', paste: 'Paste text or image', failed: 'Could not transfer the content.', copied: 'Content copied.' },
 		toolsCount: '{count} tools',
 		categories: { seguranca: 'Security', dev: 'Dev', conteudo: 'Content', whatsapp: 'WhatsApp', documentos: 'Documents', sistema: 'Time, Networks and System' },
@@ -63,7 +63,7 @@ export default ns({
 	es: {
 		directory: { title: 'Directorio de herramientas', empty: 'No se encontraron herramientas.', apps: 'Aplicaciones' },
 		meta: { title: 'Gus Utility Belt', description: 'Un espacio de trabajo para desarrolladores con herramientas de texto, imagen, código y automatización. Rápido, privado y en tu navegador.' },
-		dock: { label: 'Herramientas', editor: 'Editor', image: 'Imagen', motion: 'Motion', diagram: 'Diagramas', clipboard: 'Portapapeles', clipboardCount: 'Portapapeles ({count} elementos)', api: 'API e IA', language: 'Idioma: {name}' },
+		dock: { label: 'Herramientas', editor: 'Editor', image: 'Imagen', motion: 'Motion', diagram: 'Diagramas', pdf: 'PDF y Escáner', clipboard: 'Portapapeles', clipboardCount: 'Portapapeles ({count} elementos)', api: 'API e IA', language: 'Idioma: {name}' },
 		media: { copyText: 'Copiar texto de la capa', copyFrame: 'Copiar fotograma como imagen', copyImage: 'Copiar imagen incrustada', paste: 'Pegar texto o imagen', failed: 'No se pudo transferir el contenido.', copied: 'Contenido copiado.' },
 		toolsCount: '{count} herramientas',
 		categories: { seguranca: 'Seguridad', dev: 'Dev', conteudo: 'Contenido', whatsapp: 'WhatsApp', documentos: 'Documentos', sistema: 'Tiempo, redes y sistema' },
@@ -92,7 +92,7 @@ export default ns({
 	fr: {
 		directory: { title: 'Répertoire des outils', empty: 'Aucun outil trouvé.', apps: 'Applications' },
 		meta: { title: 'Gus Utility Belt', description: 'Un espace de travail pour développeurs avec des outils pour le texte, les images, le code et l’automatisation. Rapide, privé et dans votre navigateur.' },
-		dock: { label: 'Outils', editor: 'Éditeur', image: 'Image', motion: 'Motion', diagram: 'Diagrammes', clipboard: 'Presse-papiers', clipboardCount: 'Presse-papiers ({count} éléments)', api: 'API et IA', language: 'Langue : {name}' },
+		dock: { label: 'Outils', editor: 'Éditeur', image: 'Image', motion: 'Motion', diagram: 'Diagrammes', pdf: 'PDF et Scanner', clipboard: 'Presse-papiers', clipboardCount: 'Presse-papiers ({count} éléments)', api: 'API et IA', language: 'Langue : {name}' },
 		media: { copyText: 'Copier le texte du calque', copyFrame: 'Copier l’image de la composition', copyImage: 'Copier l’image intégrée', paste: 'Coller du texte ou une image', failed: 'Impossible de transférer le contenu.', copied: 'Contenu copié.' },
 		toolsCount: '{count} outils',
 		categories: { seguranca: 'Sécurité', dev: 'Dev', conteudo: 'Contenu', whatsapp: 'WhatsApp', documentos: 'Documents', sistema: 'Temps, réseaux et système' },

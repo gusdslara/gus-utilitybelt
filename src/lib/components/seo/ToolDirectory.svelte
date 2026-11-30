@@ -14,14 +14,17 @@
 			title: categoryLabel(category.id),
 			entries: category.tools.map(id => ({
 				id: id as ToolId | undefined, title: toolTitle(id), description: toolDescription(id),
-				slug: utilities.find(item => item.tool === id)!.slug
+				href: '/' + utilities.find(item => item.tool === id)!.slug
 			}))
 		})),
-		{ title: t('app.directory.apps'), entries: directory.filter(item => !('tool' in item)).map(item => ({
-			id: undefined, title: item.title, description: '', slug: item.slug
-		})) }
+		{ title: t('app.directory.apps'), entries: [
+			{ id: undefined, title: t('app.dock.pdf'), description: '', href: '/?app=pdf' },
+			...directory.filter(item => !('tool' in item)).map(item => ({
+				id: undefined, title: item.title, description: '', href: '/' + item.slug
+			}))
+		] }
 	].map(group => ({ ...group, entries: group.entries.filter(item =>
-		normalize([group.title, item.title, item.description, item.slug].join(' ')).includes(normalize(query.trim()))
+		normalize([group.title, item.title, item.description, item.href].join(' ')).includes(normalize(query.trim()))
 	)})).filter(group => group.entries.length));
 
 	async function openTool(event: MouseEvent, id?: ToolId) {
@@ -51,7 +54,7 @@
 			<section><h3>{group.title}</h3>
 				<div class="links">
 					{#each group.entries as entry}
-						<a href={'/' + entry.slug} onclick={(event) => openTool(event, entry.id)}>{entry.title}<ArrowUpRight size={14} /></a>
+						<a href={entry.href} onclick={(event) => openTool(event, entry.id)}>{entry.title}<ArrowUpRight size={14} /></a>
 					{/each}
 				</div>
 			</section>

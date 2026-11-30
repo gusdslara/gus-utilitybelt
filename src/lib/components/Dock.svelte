@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { FileCode, Image as ImageIcon, Clapperboard, Workflow, Shield, Code, Terminal, Type, ClipboardList, Bot, MessageCircle } from '@lucide/svelte';
+	import { FileCode, Image as ImageIcon, Clapperboard, Workflow, ScanText, IdCard, Shield, Code, Terminal, Type, ClipboardList, Bot, MessageCircle } from '@lucide/svelte';
 	import { clipboard } from '#lib/clipboard/history.svelte.ts';
 	import { categoryLabel } from '#lib/tools/registry.ts';
 	import { t } from '#lib/i18n/index.svelte.ts';
@@ -12,17 +12,19 @@
 		{ id: 'image', label: t('app.dock.image'), icon: ImageIcon },
 		{ id: 'motion', label: t('app.dock.motion'), icon: Clapperboard },
 		{ id: 'diagram', label: t('app.dock.diagram'), icon: Workflow },
+		{ id: 'pdf', label: t('app.dock.pdf'), icon: ScanText },
 		{ id: 'seguranca', label: categoryLabel('seguranca'), icon: Shield },
 		{ id: 'dev', label: categoryLabel('dev'), icon: Code },
 		{ id: 'sistema', label: categoryLabel('sistema'), icon: Terminal },
 		{ id: 'conteudo', label: categoryLabel('conteudo'), icon: Type },
-		{ id: 'whatsapp', label: categoryLabel('whatsapp'), icon: MessageCircle }
+		{ id: 'whatsapp', label: categoryLabel('whatsapp'), icon: MessageCircle },
+		{ id: 'documentos', label: categoryLabel('documentos'), icon: IdCard }
 	]);
 </script>
 
 <nav class="dock" aria-label={t('app.dock.label')}>
 	{#each items as it, i (it.id)}
-		{#if i === 4}<span class="divider" aria-hidden="true"></span>{/if}
+		{#if i === 5}<span class="divider" aria-hidden="true"></span>{/if}
 		<button class="app" class:active={current === it.id} data-app={it.id} aria-label={it.label} aria-current={current === it.id ? 'page' : undefined} onclick={() => onselect(it.id)}>
 			<it.icon size={22} strokeWidth={1.75} />
 			<span class="tip" role="tooltip">{it.label}</span>

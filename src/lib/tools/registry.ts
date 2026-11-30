@@ -1,4 +1,4 @@
-// Registro único de apps/ferramentas. A dock e os acordeões leem daqui.
+// Registro único de apps/ferramentas. A dock, as abas e o diretório leem daqui.
 // Nomes e descrições ficam no i18n: app.categories.<id> e app.tools.<id>.{title,description}.
 import { t } from '#lib/i18n/index.svelte.ts';
 

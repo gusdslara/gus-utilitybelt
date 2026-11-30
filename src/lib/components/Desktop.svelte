@@ -22,11 +22,12 @@
 	let { imageView, motionView, introduction, landingTool, mindMap = false, ownHead = false }: { imageView?: Snippet; motionView?: Snippet; introduction?: Snippet; landingTool?: ToolId; mindMap?: boolean; ownHead?: boolean } = $props();
 
 	let windowEl: HTMLElement | undefined = $state();
+	let tabsEl: HTMLElement | undefined = $state();
 	let contentEl: HTMLDivElement;
 	let urlReady = $state(false);
 
 	const cat = $derived(categories.find((c) => c.id === ui.current) ?? null);
-	const title = $derived(ui.current === 'editor' ? t('app.dock.editor') : ui.current === 'image' ? t('app.dock.image') : ui.current === 'motion' ? t('app.dock.motion') : ui.current === 'diagram' ? t('app.dock.diagram') : ui.current === 'clipboard' ? t('app.dock.clipboard') : ui.current === 'api' ? t('app.dock.api') : cat ? categoryLabel(cat.id) : '');
+	const title = $derived(ui.current === 'editor' ? t('app.dock.editor') : ui.current === 'image' ? t('app.dock.image') : ui.current === 'motion' ? t('app.dock.motion') : ui.current === 'diagram' ? t('app.dock.diagram') : ui.current === 'pdf' ? t('app.dock.pdf') : ui.current === 'clipboard' ? t('app.dock.clipboard') : ui.current === 'api' ? t('app.dock.api') : cat ? categoryLabel(cat.id) : '');
 
 	let directoryDialog = $state<HTMLDialogElement>();
 	const icons: Record<ToolId, typeof Hash> = {
@@ -42,6 +43,29 @@
 		contentEl.scrollTop = 0;
 		document.getElementById(tool ? 'workspace-title' : 'btn-' + previous)?.focus();
 	}
+
+	const activeTool = $derived(cat?.tools.find(id => id === ui.openTool));
+
+	// Abas no topbar (padrão ARIA tabs): setas/Home/End trocam de ferramenta.
+	function onTabKey(e: KeyboardEvent) {
+		if (!cat || !activeTool) return;
+		const i = cat.tools.indexOf(activeTool);
+		const n = cat.tools.length;
+		const next = e.key === 'ArrowRight' ? (i + 1) % n : e.key === 'ArrowLeft' ? (i - 1 + n) % n : e.key === 'Home' ? 0 : e.key === 'End' ? n - 1 : -1;
+		if (next < 0) return;
+		e.preventDefault();
+		contentEl.scrollTop = 0;
+		ui.openTool = cat.tools[next];
+		tabsEl?.querySelector<HTMLButtonElement>(`#tab-${cat.tools[next]}`)?.focus();
+	}
+
+	// Mantém a aba ativa visível quando a lista rola na horizontal (celular).
+	$effect(() => {
+		const id = activeTool;
+		const el = tabsEl;
+		if (!id || !el) return;
+		untrack(() => el.querySelector<HTMLElement>(`#tab-${id}`)?.scrollIntoView({ block: 'nearest', inline: 'nearest' }));
+	});
 
 	onMount(() => {
 		// Link direto: /?app=dev&tool=uuid (ou só ?tool=uuid)
@@ -62,7 +86,7 @@
 
 	// Dock: o item API e IA abre direto no modo automação (igual a ?app=api&automation=1).
 	function selectApp(id: AppId) {
-		ui.select(id);
+		ui.select(id, categories.find(category => category.id === id)?.tools[0]);
 		ui.automation = id === 'api';
 	}
 
@@ -144,13 +168,15 @@
 							<h1 class="title" id="workspace-title" tabindex="-1">{toolTitle(ui.openTool)}</h1>
 						{:else}<span class="title">{title}</span>{/if}
 					</div>
-					{#if cat && ui.openTool && cat.tools.length > 1}
-						<nav class="siblings ub-scroll" aria-label={title}>
-							{#each cat.tools.filter(id => id !== ui.openTool) as id (id)}
-								{@const Icon = icons[id]}
-								<button class="btn shortcut" onclick={() => choose(id)} data-shortcut={id}><Icon size={16} />{toolTitle(id)}</button>
+					{#if cat && activeTool}
+						<div class="tabs" role="tablist" aria-label={title} bind:this={tabsEl}>
+							{#each cat.tools as id (id)}
+								{@const on = activeTool === id}
+								<button class="tab" class:on role="tab" id={`tab-${id}`} data-tool={id} aria-selected={on} aria-controls={`panel-${id}`} tabindex={on ? 0 : -1} title={toolDescription(id)} onclick={() => { ui.openTool = id; contentEl.scrollTop = 0; }} onkeydown={onTabKey}>
+									{toolTitle(id)}
+								</button>
 							{/each}
-						</nav>
+						</div>
 					{/if}
 				</div>
 				<button class="btn directory-button" aria-label={t('app.directory.title')} onclick={openDirectory} aria-keyshortcuts="Control+K Meta+K" aria-haspopup="dialog">
@@ -175,6 +201,10 @@
 						<m.default />
 					{/await}
 				{/if}
+			{:else if ui.current === 'pdf'}
+				{#await import('#lib/components/pdf/PdfStudio.svelte') then m}
+					<m.default />
+				{/await}
 			{:else if ui.current === 'image'}
 				{#if imageView}
 					{@render imageView()}
@@ -190,12 +220,12 @@
 				<ApiConsole />
 			{:else if cat}
 				<div class="catalog">
-					{#if ui.openTool}
-						{@const id = ui.openTool}
+					{#if activeTool}
+						{@const id = activeTool}
 						{#if !landingTool || id !== landingTool}
 							<p class="summary">{toolDescription(id)}</p>
 						{/if}
-						{#key id}<div class="panel" data-tool={id}><ToolView {id} /></div>{/key}
+						{#key id}<div class="panel" data-tool={id} id={`panel-${id}`} role="tabpanel" aria-labelledby={`tab-${id}`}><ToolView {id} /></div>{/key}
 					{:else}
 						<h1>{categoryLabel(cat.id)}</h1>
 						<p class="summary">{t('app.toolsCount', { count: cat.tools.length })}</p>
@@ -257,12 +287,9 @@
 	.page-title { display: flex; align-items: center; gap: 10px; min-width: 0; }
 	.title { margin: 0; font-size: 1.05rem; font-weight: 650; letter-spacing: -.01em; }
 	.tool-navigation { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; min-width: 0; }
-	.siblings { display: contents; }
 	.page-title { max-width: 100%; margin-inline-end: 4px; }
 	.title { overflow-wrap: anywhere; }
-	.shortcut { max-width: 100%; white-space: normal; text-align: start; }
 	.directory-button { align-self: start; }
-	.shortcut { font-size: .8rem; padding: 6px 10px; }
 	.directory-button kbd { font: .72rem var(--mono); color: var(--text-2); }
 	.directory-button { font-size: .8rem; }
 	.content { flex: 1; min-height: 0; overflow: auto; }
@@ -277,13 +304,29 @@
 	.choice strong, .desc { grid-column: 1 / -1; }
 	.desc { font-size: .86rem; line-height: 1.45; }
 	.panel { min-width: 0; }
+	.tabs {
+		flex: 1 1 12rem; min-width: 0; display: flex; align-items: center; gap: 2px; align-self: stretch;
+		overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain;
+		mask-image: linear-gradient(90deg, #000 calc(100% - 24px), transparent);
+	}
+	.tabs::-webkit-scrollbar { display: none; }
+	.tab {
+		position: relative; flex-shrink: 0; height: 36px; padding: 0 12px; border: 0; border-radius: 9px;
+		background: none; color: var(--text-2); font-size: 0.86rem; font-weight: 550; white-space: nowrap;
+		transition: background 0.15s, color 0.15s;
+	}
+	.tab:hover { background: rgb(255 255 255 / 0.05); color: var(--text); }
+	.tab:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+	.tab.on { color: var(--text); background: rgb(221 32 107 / 0.14); }
+	.tab.on::after { content: ''; position: absolute; left: 12px; right: 12px; bottom: 2px; height: 2px; border-radius: 2px; background: var(--accent); }
 	@keyframes fade { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
 
 	@media (max-width: 720px) {
 		.window { left: 6px; right: 6px; top: 6px; bottom: 76px; }
 		.titlebar { padding-inline: 10px; }
 		.directory-button kbd, .tool-navigation:has(.back) + .directory-button span { display: none; }
-		.shortcut { flex: none; min-height: 36px; }
+		.tabs { flex-basis: 100%; }
+		.tab { height: 44px; }
 	}
 	/* Modo automação: sem dock, a janela ocupa a tela toda. */
 	.desktop.automation .window { inset: 0; border: 0; border-radius: 0; box-shadow: none; }
@@ -300,5 +343,5 @@
 	.exit-auto:active { transform: none; }
 	.exit-auto kbd { font-family: var(--mono); font-size: 0.7rem; color: var(--text-3); border: 1px solid var(--border); border-radius: 5px; padding: 1px 5px; }
 	@media (max-width: 720px) { .exit-auto kbd { display: none; } }
-	@media (prefers-reduced-motion: reduce) { .exit-auto { animation: none; transition: none; } }
+	@media (prefers-reduced-motion: reduce) { .exit-auto, .panel { animation: none; transition: none; } }
 </style>
