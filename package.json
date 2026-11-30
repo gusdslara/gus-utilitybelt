@@ -19,7 +19,7 @@
 		"preview": "vite preview",
 		"check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json --tsgo",
 		"test": "bun test",
-		"serve": "npm run build && devctl run gus-utilitybelt -d . -- python3 -m http.server 4174 --bind 127.0.0.1 --directory build",
+		"serve": "devctl up --static --port 4174",
 		"stop": "devctl stop gus-utilitybelt",
 		"ub": "bun cli/ub.ts",
 		"mcp": "bun cli/mcp.ts",
