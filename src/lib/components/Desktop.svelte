@@ -165,7 +165,7 @@
 					<div class="page-title">
 						{#if cat && ui.openTool}
 							<button class="btn icon back" onclick={() => choose(null)} aria-label={t('common.backTo', { name: title })} title={t('common.backTo', { name: title })}><ArrowLeft size={18} /></button>
-							<h1 class="title" id="workspace-title" tabindex="-1">{toolTitle(ui.openTool)}</h1>
+							<h1 class="title" id="workspace-title" tabindex="-1">{title}</h1>
 						{:else}<span class="title">{title}</span>{/if}
 					</div>
 					{#if cat && activeTool}
