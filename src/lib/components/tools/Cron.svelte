@@ -37,6 +37,19 @@
 </script>
 
 <div class="stack">
+	<div class="grid-2">
+		<label class="field"><span class="label">{t('tools.cron.expression')}</span><input class="input mono" bind:value={expr} placeholder="0 12 * * 1-5" spellcheck="false" aria-invalid={!result.ok} /></label>
+		<label class="field"><span class="label">{t('tools.cron.timezone')}</span><input class="input mono" bind:value={tz} /></label>
+	</div>
+
+	<div aria-live="polite">
+		{#if result.ok}
+			<p class="out">{describe(parts, i18n.lang)}</p>
+		{:else}
+			<p class="error">{result.error}</p>
+		{/if}
+	</div>
+
 	<div class="row">
 		{#each presets as p (p.expr)}
 			<button class="btn" onclick={() => (expr = p.expr)} aria-pressed={expr === p.expr}>{p.label}</button>
@@ -57,21 +70,13 @@
 		{/each}
 	</div>
 
-	<div class="grid-2">
-		<label class="field"><span class="label">{t('tools.cron.expression')}</span><input class="input mono" bind:value={expr} aria-invalid={!result.ok} /></label>
-		<label class="field"><span class="label">{t('tools.cron.timezone')}</span><input class="input mono" bind:value={tz} /></label>
-	</div>
-
 	{#if result.ok}
-		<p class="ok">{describe(parts, i18n.lang)}</p>
 		<div class="field">
 			<span class="label">{t('tools.cron.next')}</span>
 			<ol class="next">
 				{#each result.next as d, i (i)}<li>{fmt(d)}</li>{/each}
 			</ol>
 		</div>
-	{:else}
-		<p class="error">{result.error}</p>
 	{/if}
 
 	<div class="row"><CopyButton text={expr} label={t('tools.cron.copy')} /></div>
@@ -79,6 +84,7 @@
 </div>
 
 <style>
+	.out { overflow-wrap: anywhere; word-break: normal; }
 	.grid-fields { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: var(--space-3); }
 	.next { margin: 0; padding-left: 20px; display: grid; gap: 4px; font-family: var(--mono); font-size: 0.88rem; color: var(--text-2); }
 	code { font-family: var(--mono); }

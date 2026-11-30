@@ -1,12 +1,16 @@
 # Gus Utility Belt
 
 Kit de utilidades para devs em formato desktop (dock flutuante estilo macOS/Pop!_OS Cosmic).
-SSG com SvelteKit 3 + Svelte 5 (runes), Vite 8 (Rolldown), TypeScript 7 nativo e Bun. Tudo roda no navegador: nada é enviado para servidores.
+SSG com SvelteKit 3 + Svelte 5 (runes), Vite 8 (Rolldown), TypeScript 7 nativo e Bun. Os geradores rodam no navegador. A consulta postal envia o CEP ou os campos de endereço ao ViaCEP quando você clica em Consultar.
 
 Notas do stack:
 - Configuração do SvelteKit fica no plugin em `vite.config.ts` (o Kit 3 não usa mais `svelte.config.js`).
 - Imports internos usam o alias `#lib/...` (subpath imports no `package.json`), com extensão (`#lib/editor/format.ts`).
 - TypeScript: `typescript@6` fica instalado porque o SvelteKit ainda usa a API JS dele; o type check roda no TS 7 nativo (`@typescript/native`, `svelte-check --tsgo`).
+
+## Biblioteca de projetos
+
+Abra **Projetos** em Diagramas, Imagem ou Motion para pesquisar, favoritar, duplicar, arquivar e restaurar arquivos na mesma biblioteca local. Os editores salvam automaticamente no IndexedDB. Para guardar uma cópia fora do navegador, baixe o projeto editável em `.gusmap`, `.gusimage`, `.gusmotion` ou JSON para um Lottie carregado no visualizador.
 
 ## Ferramentas
 - **Editor**: pasta padrão no IndexedDB, criar/apagar arquivos e pastas, Ctrl+S, Salvar como (download), abrir pasta do PC (Chrome/Edge, File System Access API).
@@ -44,14 +48,17 @@ Notas do stack:
   - **Scanner**: câmera ao vivo com detecção do documento (bordas por cor + Hough orientado + melhor quadrilátero, num worker), captura automática quando a imagem estabiliza, lanterna, troca de câmera, foto na resolução do sensor (ImageCapture) e revisão opcional. Sem HTTPS/câmera, usa a câmera nativa do aparelho com o mesmo recorte automático.
   - **Recorte e filtros**: correção de perspectiva com a proporção real do papel (focal estimada pelos pontos de fuga, encaixe em A4/Carta quando bate), cantos e bordas arrastáveis com lupa; filtros Original, Realçado (remove sombra/iluminação irregular, papel branco, cores vivas), Cinza e P&B com limiar ajustável. Funciona também em fotos importadas da galeria.
   - Código: `src/lib/scan/` (geometria, detecção, warp, filtros, worker) e `src/lib/pdf/` (gerador de PDF próprio, layout, estado). Sem dependência nova (usa `fflate`).
-- **Segurança**: gerador de senhas (níveis, entropia, sem ambíguos), HMAC gerar/validar (SHA-1 a SHA-512).
-- **Dev**: UUID v4/v7, gerador de cron com próximos disparos, testador de regex.
-- **Conteúdo**: Lorem Ipsum / Mussum Ipsum, QR Code, código de barras.
+- **Diagramas** (`?app=diagram`): mapas mentais, fluxogramas, UML, C4, DFD, CI/CD, arquitetura hexagonal, pipelines de dados e modelos de implantação com VPS, VPC e Kubernetes.
+  - Alças de redimensionamento, minimapa, busca de blocos, contêineres aninhados e conexões por pontos de ancoragem. Biblioteca offline de tecnologias com ícones genéricos e de marca do [Simple Icons](https://github.com/simple-icons/simple-icons/tree/15.0.0).
+  - Troca de texto e imagens com Editor, Imagem e Motion. Projetos salvos no navegador e reabertos de `.gusmap`. Exportação em PDF, HTML, PNG, SVG, Mermaid e texto.
+- **Segurança**: decodificador de JWT com expiração em UTC, hashes MD5 e SHA-256, geração rápida de UUIDs e senhas, gerador de senhas configurável e HMAC gerar/validar (SHA-1 a SHA-512).
+- **Dev**: UUID v4/v7, testador de regex e Encode/Decode Universal (Base64, URL, entidades HTML e strings JSON/JavaScript).
+- **Tempo, Redes e Sistema**: conversor de timestamp (Epoch) em segundos e milissegundos, tradutor e gerador de cron com próximas execuções e parser de URL com edição dos parâmetros.
+- **Conteúdo**: Lorem Ipsum / Mussum Ipsum, QR Code, código de barras e gerador de dados fictícios com campos personalizáveis, até 1.000 registros por lote e download em JSON. Inclui geração e validação de CPF/CNPJ, campos de CPF e CNPJ numérico no lote e consulta de CEP por endereço ou de endereço por CEP.
 - **WhatsApp**:
   - **Link** wa.me com mensagem pronta.
   - **Assinatura do webhook (HMAC)**: gera e valida o `X-Hub-Signature-256` da Cloud API (HMAC-SHA256 do corpo bruto com o App Secret), com payload de exemplo e comando cURL pronto para testar o seu endpoint.
   - **WAMID**: decodifica `wamid.…` em número (wa_id), direção (enviada pelo business ou recebida) e id da mensagem. Aceita vários de uma vez ou o JSON inteiro do webhook. Também gera WAMIDs de teste. O formato não é documentado pela Meta (é Base64 de uma struct Thrift); o decodificador foi conferido com os exemplos da documentação.
-- **Documentos**: CPF e CNPJ (gerar e validar, inclui CNPJ alfanumérico).
 - **API e IA** (ícone de robô na dock): console de todas as ações, com formulário gerado pelo schema e exemplos prontos (link, JS, CLI, MCP).
 
 ## Páginas de SEO (conversor e editor online)
@@ -83,13 +90,13 @@ O mesmo catálogo alimenta todas as interfaces abaixo; nada sai da máquina.
 | Terminal e scripts | `bun run ub <ação> …` (saída JSON) | `cli/ub.ts` |
 | Descoberta | `/llms.txt` (guia para LLMs) e `/tools.json` (catálogo com schemas) | `src/lib/ai/docs.ts` |
 
-**Ações (29 puras)**: `password_generate`, `password_strength`, `hmac_sign`, `hmac_verify`, `hash_digest`, `uuid_generate`, `uuid_inspect`, `cron_explain`, `regex_test`, `timestamp_convert`, `language_detect`, `languages_list`, `code_format`, `text_diff`, `base64`, `url_encode`, `jwt_decode`, `lorem_generate`, `qr_generate`, `barcode_generate`, `whatsapp_link`, `whatsapp_webhook_sign`, `whatsapp_webhook_verify`, `wamid_decode`, `wamid_encode`, `cpf_generate`, `cpf_validate`, `cnpj_generate`, `cnpj_validate`.
+**Ações (33 puras)**: `password_generate`, `password_strength`, `hmac_sign`, `hmac_verify`, `hash_digest`, `uuid_generate`, `uuid_inspect`, `cron_explain`, `regex_test`, `timestamp_convert`, `url_parse`, `language_detect`, `languages_list`, `code_format`, `text_diff`, `base64`, `url_encode`, `html_entities`, `string_escape`, `jwt_decode`, `fake_data_generate`, `lorem_generate`, `qr_generate`, `barcode_generate`, `whatsapp_link`, `whatsapp_webhook_sign`, `whatsapp_webhook_verify`, `wamid_decode`, `wamid_encode`, `cpf_generate`, `cpf_validate`, `cnpj_generate`, `cnpj_validate`.
 **Só no navegador (8)**, controlam a tela e os dados do app: `app_open`, `app_state`, `editor_list_files`, `editor_read_file`, `editor_write_file`, `editor_new_draft`, `clipboard_history`, `clipboard_copy`.
 
 Regras de entrada: parâmetro desconhecido é rejeitado; strings viram número/booleano conforme o schema; defaults aplicados; o erro diz como corrigir. Resposta sempre `{ ok, result }` ou `{ ok: false, error: { code, message } }`.
 
 ### Links diretos
-- Abrir uma ferramenta na tela: `/?tool=qr`, `/?app=dev&tool=cron`, `/?app=api` (a URL acompanha a navegação).
+- Abrir uma ferramenta na tela: `/?tool=qr`, `/?app=sistema&tool=cron`, `/?app=api` (a URL acompanha a navegação).
 - Modo automação (API e IA sem o menu lateral): `/?app=api&automation=1`, ou clicando no item API e IA da dock (abre direto nesse modo). Para sair: botão "Sair do modo automação" ou Esc.
 - Executar: `/run?action=cpf_generate&count=3`, `/run?action=code_format&language=sql&code=select%201`.
 - Entrada complexa: `/run?action=regex_test&input=<JSON codificado na URL>`.
@@ -136,8 +143,8 @@ bun test         # testes das ações (contrato usado pelas IAs)
 bun run mcp      # servidor MCP stdio
 bun run ub       # CLI
 bun run build    # gera build/ estático (SSG, adapter-static)
-bun run serve    # build + serve estático em http://127.0.0.1:4174 via devctl (em segundo plano)
-bun run stop     # para o que estiver rodando deste projeto
+npm run serve    # build + serve estático em http://127.0.0.1:4174 via devctl (em segundo plano)
+npm run stop     # para o Utility Belt via devctl
 ```
 
-`devctl` (em `~/dev/tools/devctl`) lista e controla todos os servidores locais dos projetos: `devctl` mostra o que está no ar (dev, estático, SSR), de onde veio e quais ficaram órfãos; `devctl prune` limpa os órfãos.
+`devctl` está instalado localmente em `../../tools/devctl` dentro de `gustavodslara` e disponível no `PATH` do usuário. Ele registra o servidor como `gus-utilitybelt`; use `devctl status`, `devctl logs gus-utilitybelt` e `devctl stop gus-utilitybelt` para acompanhá-lo e encerrá-lo.

@@ -1,5 +1,6 @@
 // Histórico global do clipboard: tudo que é copiado na ferramenta fica salvo no IndexedDB.
 // Gravação imediata a cada cópia (nunca perde nada); nada sai do navegador.
+import { rememberTransfer } from './media.ts';
 import { t } from '#lib/i18n/index.svelte.ts';
 
 export type ClipType = 'url' | 'color' | 'uuid' | 'json' | 'email' | 'number' | 'doc' | 'code' | 'text';
@@ -108,6 +109,7 @@ class ClipHistory {
 	}
 
 	async copy(c: Clip) {
+		rememberTransfer({ text: c.text });
 		await this.add(c.text, c.source);
 		await navigator.clipboard.writeText(c.text).catch(() => {});
 	}
@@ -146,6 +148,7 @@ class ClipHistory {
 			} else {
 				text = document.getSelection()?.toString() ?? '';
 			}
+			if (text) rememberTransfer({ text });
 			// Após o evento, para não atrasar a cópia
 			queueMicrotask(() => this.add(text));
 		};

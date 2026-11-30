@@ -100,6 +100,9 @@ const entryBytes = (e: Entry) => e.patches.reduce((s, p) => s + p.canvas.width *
 
 export class ImageDoc {
 	name = $state('');
+	projectId = $state<string | null>(null);
+	contentRev = $state(0);
+	beforeLoad?: () => void;
 	width = $state(0);
 	height = $state(0);
 	layers = $state<Layer[]>([]);
@@ -126,6 +129,7 @@ export class ImageDoc {
 	}
 
 	changed() {
+		this.contentRev++;
 		this.rev++;
 		this.dirty = true;
 	}
@@ -147,7 +151,10 @@ export class ImageDoc {
 		this.load({ width, height, name, layers: [{ name: '', canvas: base }] }, background ? t('image.layer.background') : `${t('image.layer.layer')} 1`);
 	}
 
-	load(d: OpenedDoc, firstName?: string) {
+	load(d: OpenedDoc, firstName?: string, projectId: string = crypto.randomUUID()) {
+		this.beforeLoad?.();
+		this.projectId = projectId;
+		this.contentRev++;
 		this.width = d.width;
 		this.height = d.height;
 		this.name = d.name;
@@ -303,6 +310,7 @@ export class ImageDoc {
 		this.redoStack = [];
 		this.trim();
 		this.syncLabels();
+		this.contentRev++;
 		this.dirty = true;
 	}
 

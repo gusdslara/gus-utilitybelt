@@ -1,10 +1,14 @@
 <script lang="ts">
 	// Editor de imagens (app "Imagem"): inspirado no Paint.NET — menus, paleta de ferramentas, camadas,
 	// cores, histórico; responsivo com barra inferior e painéis em "sheet" no celular. Tudo local.
-	import { onMount, type Snippet } from 'svelte';
+	import { onMount, untrack, type Snippet } from 'svelte';
+	import { clipboardTransfer, readTransfer, transferFromEvent, writeTransfer } from '#lib/clipboard/media.ts';
 	import { ui } from '#lib/ai/ui.svelte.ts';
 	import Converter from './Converter.svelte';
 	import { editor } from '#lib/image/editor.svelte.ts';
+	import { imageSave, openImageProject, queueImageSave, saveImageNow } from '#lib/image/projects.svelte.ts';
+	import { getProject, lastProject } from '#lib/projects/storage.ts';
+	import { projectsUi } from '#lib/projects/ui.svelte.ts';
 	import { doc } from '#lib/image/doc.svelte.ts';
 	import { colors } from '#lib/image/colors.svelte.ts';
 	import { job } from '#lib/image/jobs.svelte.ts';
@@ -34,6 +38,7 @@
 	let topTab = $state<'colors' | 'history'>('colors');
 	let bottomTab = $state<'layers' | 'props'>('layers');
 	let elapsed = $state(0);
+	let openedProject = 0;
 
 	const mod = typeof navigator !== 'undefined' && /Mac|iP(hone|ad)/.test(navigator.platform) ? '⌘' : 'Ctrl+';
 	const hasDoc = $derived(doc.width > 0);
@@ -41,18 +46,60 @@
 
 	onMount(() => {
 		colors.load();
+		doc.beforeLoad = () => { void saveImageNow(); };
+		if (!doc.projectId && !projectsUi.request) {
+			const token = openedProject;
+			const previous = lastProject('image');
+			if (previous) void getProject(previous).then((project) => {
+				if (project && !project.trashed && !project.archived && !doc.projectId && token === openedProject) return openImageProject(project, () => token === openedProject && !doc.projectId);
+			}).catch(() => { if (token === openedProject) imageSave.status = 'Não foi possível restaurar a última imagem.'; });
+		}
 		// Depuração em dev: inspecionar o estado pelo console.
 		if (import.meta.env.DEV) Object.assign(window, { __ubImage: { editor, doc } });
 		const tick = setInterval(() => {
 			if (job.visible) elapsed = Math.round((performance.now() - job.startedAt) / 100) / 10;
 		}, 100);
-		return () => clearInterval(tick);
+		return () => {
+			clearInterval(tick);
+			openedProject++;
+			editor.commitFloating();
+			editor.finishText();
+			void saveImageNow();
+			doc.beforeLoad = undefined;
+		};
+	});
+
+	$effect(() => {
+		void doc.projectId; void doc.contentRev;
+		untrack(queueImageSave);
+	});
+
+	$effect(() => {
+		const rename = projectsUi.renamed;
+		untrack(() => { if (rename && rename.id === doc.projectId) doc.name = rename.title; });
+	});
+
+	$effect(() => {
+		if (projectsUi.request?.kind !== 'image') return;
+		untrack(() => {
+			const request = projectsUi.take('image');
+			const token = ++openedProject;
+			if (request?.project) {
+				editor.dialog = null;
+				editor.sheet = null;
+				void openImageProject(request.project, () => token === openedProject).catch(() => {
+					if (token !== openedProject) return;
+					imageSave.status = 'Não foi possível abrir o projeto de imagem.';
+					editor.notify('error', imageSave.status);
+				});
+			} else if (request) run('new');
+		});
 	});
 
 	// Aviso ao sair com alterações não exportadas.
 	$effect(() => {
 		const onBefore = (e: BeforeUnloadEvent) => {
-			if (doc.dirty) e.preventDefault();
+			if (doc.dirty && imageSave.status !== 'Salvo neste navegador') e.preventDefault();
 		};
 		addEventListener('beforeunload', onBefore);
 		return () => removeEventListener('beforeunload', onBefore);
@@ -77,8 +124,18 @@
 		}
 	}
 
+	function showProjects() {
+		editor.commitFloating();
+		editor.finishText();
+		void saveImageNow();
+		projectsUi.show('image');
+	}
+
 	function confirmDiscard() {
-		return !doc.dirty || confirm(t('image.confirmDiscard'));
+		editor.commitFloating();
+		editor.finishText();
+		void saveImageNow();
+		return !doc.dirty || !imageSave.status.startsWith('Falha') || confirm(t('image.confirmDiscard'));
 	}
 
 	function pickFile(asLayer: boolean) {
@@ -91,8 +148,15 @@
 		if (!list.length) return;
 		try {
 			for (const [i, f] of list.entries()) {
-				const opened = await openImageFile(f, f.name);
-				if ((asLayer || i > 0) && hasDoc) editor.addLayersFrom(opened);
+				const asLayers = (asLayer || i > 0) && hasDoc;
+				const native = f.name.toLowerCase().endsWith('.gusimage');
+				if (native && !asLayers) {
+					const { importProject } = await import('#lib/projects/files.ts');
+					await openImageProject(await importProject(f));
+					continue;
+				}
+				const opened = native ? (await (await import('#lib/projects/image.ts')).readImage(f)).doc : await openImageFile(f, f.name);
+				if (asLayers) editor.addLayersFrom(opened);
 				else {
 					editor.commitFloating();
 					doc.load(opened);
@@ -129,7 +193,12 @@
 			case 'cut': editor.cut(); break;
 			case 'copy': editor.copy(false); break;
 			case 'copyMerged': editor.copy(true); break;
-			case 'paste': editor.paste(hasDoc ? 'newLayer' : 'newImage'); break;
+			case 'copyText': {
+				const vector = doc.active?.vector;
+				if (vector?.type === 'text' && vector.text) void writeTransfer({ text: vector.text });
+				break;
+			}
+			case 'paste': void readTransfer().then((data) => pasteTransfer(data)); break;
 			case 'pasteNewLayer': editor.paste('newLayer'); break;
 			case 'pasteNewImage': if (confirmDiscard()) editor.paste('newImage'); break;
 			case 'delete': editor.eraseSelection(); break;
@@ -195,11 +264,11 @@
 		void doc.selRev;
 		const S = doc.selection.active;
 		const vec = !!doc.active?.vector;
-		const c = (cmd: string, key?: string, disabled = false, checked?: boolean) => ({ cmd, label: t(`image.cmd.${cmd}` as Parameters<typeof t>[0]), key, disabled: disabled || (!hasDoc && !['new', 'open', 'paste', 'pasteNewImage', 'shortcuts', 'clearAiCache'].includes(cmd)), checked });
+		const c = (cmd: string, key?: string, disabled = false, checked?: boolean) => ({ cmd, label: cmd === 'copyText' ? t('app.media.copyText') : t(`image.cmd.${cmd}` as Parameters<typeof t>[0]), key, disabled: disabled || (!hasDoc && !['new', 'open', 'paste', 'pasteNewImage', 'shortcuts', 'clearAiCache'].includes(cmd)), checked });
 		const sep = { sep: true as const };
 		return [
 			{ id: 'file', label: t('image.menu.file'), items: [c('new', `${mod}N`), c('open', `${mod}O`), c('openLayer'), sep, c('export', `${mod}S`)] },
-			{ id: 'edit', label: t('image.menu.edit'), items: [c('undo', `${mod}Z`, !doc.canUndo), c('redo', `${mod}Y`, !doc.canRedo), sep, c('cut', `${mod}X`), c('copy', `${mod}C`), c('copyMerged', `${mod}⇧C`), c('paste', `${mod}V`), c('pasteNewLayer'), c('pasteNewImage', `${mod}⇧V`), sep, c('delete', 'Del'), c('fillSelection', '⌫'), sep, c('shortcuts')] },
+			{ id: 'edit', label: t('image.menu.edit'), items: [c('undo', `${mod}Z`, !doc.canUndo), c('redo', `${mod}Y`, !doc.canRedo), sep, c('cut', `${mod}X`), c('copy', `${mod}C`), c('copyMerged', `${mod}⇧C`), c('copyText', undefined, doc.active?.vector?.type !== 'text'), c('paste', `${mod}V`), c('pasteNewLayer'), c('pasteNewImage', `${mod}⇧V`), sep, c('delete', 'Del'), c('fillSelection', '⌫'), sep, c('shortcuts')] },
 			{ id: 'select', label: t('image.menu.select'), items: [c('selectAll', `${mod}A`), c('deselect', `${mod}D`, !S), c('invert', `${mod}⇧I`), sep, c('selectAlpha'), c('selectByColor'), sep, c('feather', '', !S), c('grow', '', !S), c('shrink', '', !S), c('harden', '', !S)] },
 			{ id: 'image', label: t('image.menu.image'), items: [c('cropToSelection', `${mod}⇧X`, !S), c('autoCrop', `${mod}B`), c('resize', `${mod}R`), c('canvasSize', `${mod}⇧R`), sep, c('rotCw'), c('rotCcw'), c('rot180'), c('flipH'), c('flipV'), sep, c('flatten')] },
 			{ id: 'layers', label: t('image.menu.layers'), items: [c('addLayer', `${mod}⇧N`), c('duplicateLayer', `${mod}J`), c('deleteLayer', '', doc.layers.length < 2), c('mergeDown', `${mod}E`), sep, c('layerFromSelection', '', !S), c('layerViaCut', '', !S), sep, c('layerFlipH'), c('layerFlipV'), c('layerRot180'), c('layerUp'), c('layerDown'), sep, c('rasterize', '', !vec), c('bakeEffects')] },
@@ -220,20 +289,26 @@
 	// ----- Teclado, colar, soltar -----
 
 	function onKey(e: KeyboardEvent) {
-		if (editor.dialog || ui.imageMode === 'convert') return;
+		if (e.defaultPrevented || projectsUi.visible || editor.dialog || ui.imageMode === 'convert') return;
 		if (editor.key(e, run)) e.preventDefault();
 	}
 
 	function onPaste(e: ClipboardEvent) {
 		const target = e.target as HTMLElement | null;
 		if (target?.closest('input, textarea, [contenteditable="true"]') || editor.dialog || ui.imageMode === 'convert') return;
-		const file = [...(e.clipboardData?.files ?? [])].find((f) => f.type.startsWith('image/'));
-		if (file) {
-			e.preventDefault();
-			editor.paste(hasDoc ? 'newLayer' : 'newImage', file);
-		} else if (hasDoc) {
-			e.preventDefault();
-			editor.paste('newLayer');
+		const data = transferFromEvent(e) ?? clipboardTransfer();
+		if (!data && !hasDoc) return;
+		e.preventDefault();
+		void pasteTransfer(data);
+	}
+
+	async function pasteTransfer(data?: { image?: Blob; text?: string }) {
+		try {
+			if (data?.image) await editor.paste(hasDoc ? 'newLayer' : 'newImage', data.image);
+			else if (data?.text?.trim()) editor.addText(data.text);
+			else await editor.paste(hasDoc ? 'newLayer' : 'newImage');
+		} catch (err) {
+			editor.notify('error', t('image.toast.openFailed', { message: err instanceof Error ? err.message : String(err) }));
 		}
 	}
 
@@ -249,7 +324,7 @@
 
 <svelte:window onkeydown={onKey} onkeyup={(e) => editor.keyUp(e)} onpaste={onPaste} />
 
-<input bind:this={fileInput} type="file" accept={OPEN_ACCEPT} multiple hidden onchange={(e) => { openFiles((e.target as HTMLInputElement).files); (e.target as HTMLInputElement).value = ''; }} />
+<input bind:this={fileInput} type="file" accept={OPEN_ACCEPT + ",.gusimage"} multiple hidden onchange={(e) => { openFiles((e.target as HTMLInputElement).files); (e.target as HTMLInputElement).value = ''; }} />
 
 <div
 	class="img-editor"
@@ -265,10 +340,11 @@
 			<button role="tab" aria-selected={ui.imageMode === 'edit'} onclick={() => (ui.imageMode = 'edit')}><Pencil size={15} /><span>{t('imageConv.modeEdit')}</span></button>
 			<button role="tab" aria-selected={ui.imageMode === 'convert'} onclick={() => { editor.commitFloating(); ui.imageMode = 'convert'; }}><RefreshCw size={15} /><span>{t('imageConv.modeConvert')}</span></button>
 		</div>
+		<button class="btn icon ghost" title={imageSave.status || 'Projetos de imagem'} aria-label="Projetos de imagem" onclick={showProjects}><FolderOpen size={17} /></button>
 		{#if ui.imageMode === 'edit'}
 		<button class="btn icon ghost only-mobile" aria-label={t('image.mobile.menu')} onclick={() => (editor.sheet = 'menu')}><MenuIcon size={20} /></button>
 		<div class="only-desktop"><Menu {menus} {run} /></div>
-		<span class="doc-name" title={hasDoc ? `${doc.name} — ${doc.width}×${doc.height}` : ''}>{#if hasDoc}{doc.name || t('image.untitled')}{#if doc.dirty}<i aria-label={t('image.unsaved')}>•</i>{/if}{/if}</span>
+		<span class="doc-name" title={hasDoc ? `${doc.name} — ${doc.width}×${doc.height} · ${imageSave.status}` : ''}>{#if hasDoc}{doc.name || t('image.untitled')}{#if doc.dirty && imageSave.status !== 'Salvo neste navegador'}<i aria-label={t('image.unsaved')}>•</i>{/if}{/if}</span>
 		<span class="sp"></span>
 		<button class="btn icon ghost" aria-label={t('image.cmd.undo')} title={`${t('image.cmd.undo')} (${mod}Z)`} disabled={!doc.canUndo && !editor.hasFloating} onclick={() => run('undo')}><Undo2 size={18} /></button>
 		<button class="btn icon ghost" aria-label={t('image.cmd.redo')} title={`${t('image.cmd.redo')} (${mod}Y)`} disabled={!doc.canRedo} onclick={() => run('redo')}><Redo2 size={18} /></button>
@@ -313,6 +389,7 @@
 						<div class="actions">
 							<button class="btn primary" onclick={() => run('new')}><FilePlus size={16} />{t('image.cmd.new')}</button>
 							<button class="btn" onclick={() => run('open')}><FolderOpen size={16} />{t('image.cmd.open')}</button>
+						<button class="btn" onclick={showProjects}><FolderOpen size={16} /> Biblioteca de projetos</button>
 							<button class="btn" onclick={() => run('paste')}><ClipboardPaste size={16} />{t('image.cmd.paste')}</button>
 						</div>
 						{#if aiHint}<p class="ai-hint"><Sparkles size={15} />{t('imageConv.aiHint')}</p>{/if}

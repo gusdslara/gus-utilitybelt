@@ -1,4 +1,5 @@
 import adapter from '@sveltejs/adapter-static';
+import tailwindcss from '@tailwindcss/vite';
 import { sveltekit } from '@sveltejs/kit/vite';
 import { defineConfig, type Plugin } from 'vite';
 
@@ -14,6 +15,7 @@ const dropOrtWasm = (): Plugin => ({
 // SvelteKit 3: a configuração do kit mora no plugin (svelte.config.js não existe mais).
 export default defineConfig({
 	plugins: [
+		tailwindcss(),
 		sveltekit({
 			compilerOptions: { runes: true },
 			adapter: adapter({

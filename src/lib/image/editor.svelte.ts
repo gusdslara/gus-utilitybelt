@@ -1,5 +1,6 @@
 // Controlador do editor de imagens: estado das ferramentas, visualização (zoom/pan), eventos de ponteiro
 // (mouse, caneta e toque, com pinça para zoom), render da tela e comandos (copiar/colar, seleção, camadas).
+import { clipboardTransfer, writeImageTransfer } from '#lib/clipboard/media.ts';
 import { doc, Layer } from './doc.svelte.ts';
 import type { Box, Rect, SelectMode, ShapeData, TextData, ToolId, VectorData, WandOptions, LayerInit } from './types.ts';
 import { defaultWand, defaultEffects } from './types.ts';
@@ -1354,9 +1355,20 @@ class Editor {
 		}
 		this.finishText();
 		const fill = e.button === 2 ? colors.secondaryCss : colors.primaryCss;
-		const v: TextData = { type: 'text', text: '', x: p.x, y: p.y - this.text.size * 0.6, w: 1, h: 1, rotation: 0, font: this.text.font, size: this.text.size, weight: this.text.weight, italic: this.text.italic, align: this.text.align, lineHeight: 1.15, letterSpacing: 0, fill: { kind: 'solid', color: fill }, stroke: '', strokeWidth: 0 };
-		const l = doc.addLayer({ name: t('image.layer.text'), vector: v, effects: defaultEffects() }, undefined, t('image.hist.addText'));
-		this.textEditing = l.id;
+		this.addText('', p.x, p.y - this.text.size * 0.6, fill, true);
+	}
+
+	addText(text: string, x = 24, y = 24, color = colors.primaryCss, editing = false) {
+		this.commitFloating();
+		this.finishText();
+		const v: TextData = { type: 'text', text, x, y, w: 1, h: 1, rotation: 0, font: this.text.font, size: this.text.size, weight: this.text.weight, italic: this.text.italic, align: this.text.align, lineHeight: 1.15, letterSpacing: 0, fill: { kind: 'solid', color }, stroke: '', strokeWidth: 0 };
+		if (text) fitTextBox(v);
+		if (!doc.width) {
+			doc.create(Math.min(4096, Math.max(512, v.w + 48)), Math.min(4096, Math.max(256, v.h + 48)), null, t('image.untitled'));
+			this.fit();
+		}
+		const layer = doc.addLayer({ name: t('image.layer.text'), vector: v, effects: defaultEffects() }, undefined, t('image.hist.addText'));
+		if (editing) this.textEditing = layer.id;
 		this.invalidate();
 	}
 
@@ -1550,8 +1562,7 @@ class Editor {
 		if (!ex) return this.notify('info', t('image.toast.nothingToCopy'));
 		this.clip = ex;
 		try {
-			const blob = canvasToBlob(ex.canvas, 'image/png');
-			await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+			if (!await writeImageTransfer(canvasToBlob(ex.canvas))) throw new Error('Clipboard unavailable');
 			this.notify('ok', t('image.toast.copied', { w: ex.canvas.width, h: ex.canvas.height }));
 		} catch {
 			// Sem permissão do clipboard do sistema: fica no clipboard interno do editor.
@@ -1611,6 +1622,8 @@ class Editor {
 		} catch {
 			/* sem permissão / sem suporte */
 		}
+		const shared = clipboardTransfer()?.image;
+		if (shared) return { canvas: await blobToCanvas(shared) };
 		return this.clip ? { canvas: this.clip.canvas, x: this.clip.x, y: this.clip.y } : null;
 	}
 

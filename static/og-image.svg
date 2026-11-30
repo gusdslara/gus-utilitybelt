@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630">
+<defs>
+  <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#101827"/><stop offset="1" stop-color="#080b12"/></linearGradient>
+  <linearGradient id="glow" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#72e6bf"/><stop offset="1" stop-color="#61a9ff"/></linearGradient>
+  <linearGradient id="panel" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#171f2e"/><stop offset="1" stop-color="#111722"/></linearGradient>
+  <radialGradient id="orb"><stop stop-color="#55d9b4" stop-opacity=".18"/><stop offset="1" stop-color="#55d9b4" stop-opacity="0"/></radialGradient>
+  <filter id="shadow" x="-30%" y="-30%" width="160%" height="180%"><feDropShadow dx="0" dy="24" stdDeviation="24" flood-color="#000" flood-opacity=".45"/></filter>
+</defs>
+<rect width="1200" height="630" fill="url(#bg)"/>
+<circle cx="920" cy="120" r="330" fill="url(#orb)"/>
+<path d="M0 530 C240 470 380 670 620 594 S1020 440 1200 520" fill="none" stroke="#293446" stroke-opacity=".42"/>
+<g transform="translate(76 73)">
+  <rect width="44" height="44" rx="13" fill="url(#glow)"/>
+  <path d="M13 15h18v5H13zm0 9h18v5H13z" fill="#09131a"/>
+  <text x="58" y="20" fill="#eaf2f8" font-family="Inter, ui-sans-serif, Arial" font-size="14" font-weight="700" letter-spacing="2.2">GUS / UTILITY BELT</text>
+  <text x="58" y="40" fill="#8493a7" font-family="Inter, ui-sans-serif, Arial" font-size="12" letter-spacing="1.7">A WORKSPACE FOR DEVS</text>
+</g>
+<g transform="translate(78 194)">
+  <text fill="#f1f6fb" font-family="Inter, ui-sans-serif, Arial" font-size="64" font-weight="760" letter-spacing="-2.5">Gus Utility Belt</text>
+  <text y="63" fill="#b8c5d5" font-family="Inter, ui-sans-serif, Arial" font-size="27" font-weight="450">Ferramentas para devs.</text>
+  <text y="100" fill="#b8c5d5" font-family="Inter, ui-sans-serif, Arial" font-size="27" font-weight="450">Tudo em um só lugar.</text>
+  <rect y="144" width="232" height="43" rx="21.5" fill="#182a2c" stroke="#31544f"/>
+  <circle cx="22" cy="165.5" r="5" fill="#71e2b8"/>
+  <text x="38" y="171" fill="#c7f3df" font-family="Inter, ui-sans-serif, Arial" font-size="14" font-weight="650">PRIVADO · NO NAVEGADOR</text>
+  <text y="246" fill="#8291a5" font-family="Inter, ui-sans-serif, Arial" font-size="17">Código, texto, imagem e automação.</text>
+</g>
+<g transform="translate(620 112)" filter="url(#shadow)">
+  <rect width="500" height="402" rx="22" fill="url(#panel)" stroke="#344152"/>
+  <path d="M1 54h498" stroke="#344152"/>
+  <circle cx="25" cy="27" r="5" fill="#f07c78"/><circle cx="44" cy="27" r="5" fill="#e7b85d"/><circle cx="63" cy="27" r="5" fill="#67c69d"/>
+  <text x="94" y="32" fill="#a9b8c9" font-family="Inter, ui-sans-serif, Arial" font-size="14" font-weight="600">Seu espaço de trabalho</text>
+  <rect x="22" y="76" width="136" height="298" rx="13" fill="#0d131d" stroke="#263345"/>
+  <text x="40" y="105" fill="#718199" font-family="Inter, ui-sans-serif, Arial" font-size="11" font-weight="700" letter-spacing="1.3">FERRAMENTAS</text>
+  <g font-family="Inter, ui-sans-serif, Arial" font-size="13" fill="#b9c6d5">
+    <rect x="32" y="121" width="116" height="34" rx="8" fill="#20343a"/><rect x="42" y="131" width="13" height="13" rx="3" fill="#68dbb5"/><text x="63" y="144" fill="#e3f7ef" font-weight="600">Editor</text>
+    <rect x="42" y="173" width="13" height="13" rx="3" fill="#789bff"/><text x="63" y="186">Imagem</text>
+    <rect x="42" y="215" width="13" height="13" rx="3" fill="#cb9bff"/><text x="63" y="228">Diagramas</text>
+    <rect x="42" y="257" width="13" height="13" rx="3" fill="#ffbc71"/><text x="63" y="270">Texto &amp; código</text>
+    <rect x="42" y="299" width="13" height="13" rx="3" fill="#62cce5"/><text x="63" y="312">Automação</text>
+  </g>
+  <rect x="178" y="76" width="300" height="101" rx="12" fill="#121b28" stroke="#29384a"/>
+  <text x="198" y="103" fill="#8b9cb1" font-family="Inter, ui-sans-serif, Arial" font-size="12" font-weight="600">EDITOR DE CÓDIGO</text>
+  <g font-family="ui-monospace, SFMono-Regular, Consolas, monospace" font-size="13"><text x="198" y="130" fill="#86a7ff">const</text><text x="241" y="130" fill="#d6e2ee"> tools = [</text><text x="208" y="153" fill="#85ddb6">'fast'</text><text x="257" y="153" fill="#d6e2ee">, </text><text x="271" y="153" fill="#85ddb6">'private'</text><text x="340" y="153" fill="#d6e2ee"> ]</text></g>
+  <rect x="178" y="193" width="143" height="153" rx="12" fill="#121b28" stroke="#29384a"/>
+  <text x="196" y="220" fill="#8b9cb1" font-family="Inter, ui-sans-serif, Arial" font-size="12" font-weight="600">CONVERSÃO</text>
+  <rect x="196" y="237" width="108" height="77" rx="9" fill="#1a2735"/>
+  <path d="M224 274h52m-12-12 12 12-12 12" fill="none" stroke="#72dcbc" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="197" y="333" fill="#d1dce8" font-family="Inter, ui-sans-serif, Arial" font-size="13">JPG → WebP</text>
+  <rect x="335" y="193" width="143" height="153" rx="12" fill="#121b28" stroke="#29384a"/>
+  <text x="353" y="220" fill="#8b9cb1" font-family="Inter, ui-sans-serif, Arial" font-size="12" font-weight="600">ATALHO</text>
+  <rect x="355" y="239" width="103" height="66" rx="8" fill="#172333" stroke="#33465c"/>
+  <text x="367" y="265" fill="#75dcb7" font-family="ui-monospace, monospace" font-size="12">⌘ K</text>
+  <text x="355" y="333" fill="#d1dce8" font-family="Inter, ui-sans-serif, Arial" font-size="13">Tudo à mão</text>
+  <text x="398" y="380" text-anchor="end" fill="#63738a" font-family="Inter, ui-sans-serif, Arial" font-size="11">RODA NO SEU NAVEGADOR</text>
+</g>
+</svg>

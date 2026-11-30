@@ -1,8 +1,11 @@
 <script lang="ts">
 	// Modo Lottie do app Motion: abrir .json/.lottie, tocar e inspecionar, e editar arquivos prontos
 	// (cores, textos, camadas, velocidade, recorte de frames, tamanho) com desfazer.
-	import { onDestroy } from 'svelte';
+	import { onMount, untrack, onDestroy } from 'svelte';
 	import { parseLottieFile, info, listLayers, setLayerHidden, removeLayer, extractColors, replaceColor, listTexts, setText, setSpeed, trim, resize } from '#lib/motion/lottie-tools.ts';
+	import { getProject, lastProject, markOpened, saveProject, jsonBlob, type Project } from '#lib/projects/storage.ts';
+	import { projectsUi } from '#lib/projects/ui.svelte.ts';
+	import { stagePreview } from '#lib/motion/preview.ts';
 	import type { LottieJSON } from '#lib/motion/types.ts';
 	import { t } from '#lib/i18n/index.svelte.ts';
 	import LottiePlayer from './LottiePlayer.svelte';
@@ -29,6 +32,9 @@
 	let canRedo = $state(false);
 	let rev = $state(0);
 	let raf = 0;
+	let stageEl: HTMLDivElement | undefined = $state();
+	let projectId: string | undefined;
+	let generation = 0;
 
 	const meta = $derived.by(() => (void rev, json ? info(json) : null));
 	const ip = $derived(json?.ip ?? 0);
@@ -39,16 +45,60 @@
 		if (typeof cancelAnimationFrame !== "undefined") cancelAnimationFrame(raf);
 	});
 
-	async function open(file: Blob, fname = 'animation.json') {
+	onMount(() => {
+		const last = lastProject('motion', 'json');
+		if (last && !projectsUi.request) {
+			const version = generation;
+			void getProject(last).then((project) => {
+				if (project && !project.trashed && !project.archived && version === generation) return openProject(project);
+			}).catch(() => { error = 'Não foi possível restaurar o último Lottie.'; });
+		}
+		return () => { generation++; };
+	});
+
+	$effect(() => {
+		const rename = projectsUi.renamed;
+		untrack(() => { if (rename && rename.id === projectId) name = rename.title; });
+	});
+
+	$effect(() => {
+		if (projectsUi.request?.kind !== 'motion' || projectsUi.request.project?.format !== 'json') return;
+		untrack(() => {
+			const project = projectsUi.take('motion')?.project;
+			if (project) void openProject(project);
+		});
+	});
+
+	async function openProject(project: Project) {
+		await open(project.payload, project.title + '.json', project);
+	}
+
+	function persist() {
+		if (!json || !projectId) return;
+		const id = projectId, meta = info(json);
+		const title = name.replace(/\.(json|lottie)$/i, '');
+		void saveProject({ id, kind: 'motion', format: 'json', title, payload: jsonBlob($state.snapshot(json)), preview: stagePreview(stageEl, meta.width, meta.height, bg),
+			details: `Lottie · ${meta.width} × ${meta.height} · ${meta.duration.toFixed(1)} s` }).catch(() => {
+			if (projectId === id) error = 'Não foi possível salvar o projeto Lottie.';
+		});
+	}
+
+	async function open(file: Blob, fname = 'animation.json', project?: Project) {
+		const version = ++generation;
 		error = '';
 		try {
 			const r = await parseLottieFile(file, fname);
+			if (version !== generation) return;
 			json = r.json;
-			name = r.name;
+			name = project?.title ?? r.name;
+			projectId = project?.id ?? crypto.randomUUID();
+			projectsUi.current.motion = projectId;
+			markOpened('motion', projectId, 'json');
 			undoStack = [];
 			redoStack = [];
 			sync();
 			frame = r.json.ip ?? 0;
+			if (!project) persist();
 			play();
 		} catch (e) {
 			error = e instanceof Error ? e.message : String(e);
@@ -82,6 +132,7 @@
 		json = next;
 		frame = Math.min(Math.max(frame, next.ip ?? 0), (next.op ?? 1) - 1);
 		sync();
+		persist();
 	}
 
 	function undo() {
@@ -90,6 +141,7 @@
 		redoStack.push(JSON.stringify($state.snapshot(json)));
 		json = JSON.parse(p);
 		sync();
+		persist();
 	}
 
 	function redo() {
@@ -98,6 +150,7 @@
 		undoStack.push(JSON.stringify($state.snapshot(json)));
 		json = JSON.parse(n);
 		sync();
+		persist();
 	}
 
 	// ----- Reprodução (relógio próprio para o scrub ficar sincronizado) -----
@@ -189,11 +242,11 @@
 			<button class="btn icon ghost sm" aria-label={t('image.cmd.undo')} disabled={!canUndo} onclick={undo}><Undo2 size={16} /></button>
 			<button class="btn icon ghost sm" aria-label={t('image.cmd.redo')} disabled={!canRedo} onclick={redo}><Redo2 size={16} /></button>
 			<button class="btn sm" onclick={() => fileInput?.click()}><Upload size={15} /><span class="hide-sm">{t('motion.openOther')}</span></button>
-			<button class="btn icon ghost sm" aria-label={t('common.close')} onclick={() => { pause(); json = null; }}><X size={16} /></button>
+			<button class="btn icon ghost sm" aria-label={t('common.close')} onclick={() => { pause(); json = null; if (projectsUi.current.motion === projectId) delete projectsUi.current.motion; projectId = undefined; }}><X size={16} /></button>
 			<button class="btn primary sm" onclick={() => json && onexport($state.snapshot(json) as LottieJSON, name.replace(/\.(json|lottie)$/i, ''))}><Download size={15} />{t('motion.export')}</button>
 		</div>
 		<div class="body">
-			<div class="stage" class:over={dragOver}>
+			<div class="stage" bind:this={stageEl} class:over={dragOver}>
 				<LottiePlayer {json} frame={frame} background={bg} {renderer} onerror={(m) => (error = m)} />
 			</div>
 			<aside class="side">

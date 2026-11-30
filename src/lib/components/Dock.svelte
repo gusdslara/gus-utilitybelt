@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { FileCode, Image as ImageIcon, Clapperboard, ScanText, Shield, Code, Type, IdCard, ClipboardList, Bot, MessageCircle } from '@lucide/svelte';
+	import { FileCode, Image as ImageIcon, Clapperboard, Workflow, ScanText, IdCard, Shield, Code, Terminal, Type, ClipboardList, Bot, MessageCircle } from '@lucide/svelte';
 	import { clipboard } from '#lib/clipboard/history.svelte.ts';
 	import { categoryLabel } from '#lib/tools/registry.ts';
 	import { t } from '#lib/i18n/index.svelte.ts';
@@ -11,9 +11,11 @@
 		{ id: 'editor', label: t('app.dock.editor'), icon: FileCode },
 		{ id: 'image', label: t('app.dock.image'), icon: ImageIcon },
 		{ id: 'motion', label: t('app.dock.motion'), icon: Clapperboard },
+		{ id: 'diagram', label: t('app.dock.diagram'), icon: Workflow },
 		{ id: 'pdf', label: t('app.dock.pdf'), icon: ScanText },
 		{ id: 'seguranca', label: categoryLabel('seguranca'), icon: Shield },
 		{ id: 'dev', label: categoryLabel('dev'), icon: Code },
+		{ id: 'sistema', label: categoryLabel('sistema'), icon: Terminal },
 		{ id: 'conteudo', label: categoryLabel('conteudo'), icon: Type },
 		{ id: 'whatsapp', label: categoryLabel('whatsapp'), icon: MessageCircle },
 		{ id: 'documentos', label: categoryLabel('documentos'), icon: IdCard }
@@ -22,7 +24,7 @@
 
 <nav class="dock" aria-label={t('app.dock.label')}>
 	{#each items as it, i (it.id)}
-		{#if i === 4}<span class="divider" aria-hidden="true"></span>{/if}
+		{#if i === 5}<span class="divider" aria-hidden="true"></span>{/if}
 		<button class="app" class:active={current === it.id} data-app={it.id} aria-label={it.label} aria-current={current === it.id ? 'page' : undefined} onclick={() => onselect(it.id)}>
 			<it.icon size={22} strokeWidth={1.75} />
 			<span class="tip" role="tooltip">{it.label}</span>
@@ -80,10 +82,17 @@
 	@media (max-width: 720px) {
 		.dock { top: auto; left: 6px; right: 6px; bottom: 8px; flex-direction: row; justify-content: center; padding: 6px; gap: 3px; border-radius: 18px; }
 		.dock :global(.app) { width: auto; flex: 1 1 0; min-width: 0; max-width: 44px; height: 44px; padding: 0; border-radius: 12px; }
-		.dock :global(.dot) { left: auto; bottom: -6px; }
+		.dock :global(.app:hover) { transform: none; }
+		.dock :global(.dot) { left: 50%; bottom: -4px; translate: -50% 0; }
 		.divider { width: 1px; height: auto; align-self: stretch; margin: 6px 1px; }
 		.dock :global(.tip) { display: none; }
 		.spring { flex: 0 0 1px; min-height: 0; width: 1px; align-self: stretch; margin: 6px 1px; background: var(--border); }
+	}
+	@media (max-width: 420px) {
+		.dock { gap: 2px; padding-inline: 5px; }
+		.dock :global(.app svg) { width: 18px; height: 18px; max-width: calc(100% - 6px); }
+		.divider, .spring { display: none; }
+		.badge { top: 1px; right: 1px; min-width: 13px; height: 13px; padding: 0 2px; font-size: .55rem; }
 	}
 	@media (prefers-reduced-motion: reduce) { .dock :global(.app):hover { transform: none; } }
 </style>

@@ -1,5 +1,7 @@
 <script lang="ts">
 	import { onMount, tick } from 'svelte';
+	import { blobDataUrl, clipboardTransfer, readTransfer, transferFromEvent, writeImageTransfer } from '#lib/clipboard/media.ts';
+	import { canvasToBlob } from '#lib/image/render.ts';
 	import { workspace, type Node } from '#lib/fs/workspace.svelte.ts';
 	import { previewKind, renderMarkdown, openPreviewTab } from '#lib/fs/preview.ts';
 	import { detectLanguage, languageFromName, getLanguage, canPrettyFormat, CONFIDENT, type Language } from '#lib/editor/languages.ts';
@@ -10,7 +12,7 @@
 	import {
 		FilePlus, FolderPlus, FolderOpen, Save, SaveAll, Download, ChevronRight, ChevronDown,
 		FileText, Folder, Trash2, HardDrive, X, Columns2, ExternalLink, Undo2, PanelLeft,
-		WandSparkles, GitCompareArrows, FilePen, Braces, LoaderCircle, Sparkles, CircleAlert, CircleCheck
+		WandSparkles, GitCompareArrows, FilePen, Braces, LoaderCircle, Sparkles, CircleAlert, CircleCheck, ClipboardPaste, Image
 	} from '@lucide/svelte';
 
 	let collapsed = $state(new Set<string>());
@@ -18,7 +20,7 @@
 	let newKind = $state<'file' | 'dir'>('file');
 	let createError = $state<string | null>(null);
 	let parentDir = $state('');
-	let textarea: HTMLTextAreaElement | undefined = $state();
+	let codeEditor = $state.raw<import('codemirror').Editor>();
 	let cursor = $state({ line: 1, col: 1 });
 	let showPreview = $state(false);
 	let showTree = $state(true);
@@ -71,20 +73,11 @@
 
 	/** Substitui todo o texto preservando o Ctrl+Z do navegador quando possível. */
 	function replaceAll(text: string) {
-		const ta = textarea;
-		if (ta && document.activeElement !== ta) ta.focus();
-		if (ta) {
-			const top = ta.scrollTop;
-			ta.select();
-			const ok = document.execCommand?.('insertText', false, text);
-			if (!ok || ta.value !== text) {
-				ta.value = text;
-				workspace.update(text);
-			}
-			ta.setSelectionRange(0, 0);
-			ta.scrollTop = top;
-			updateCursor();
-		} else workspace.update(text);
+		if (!codeEditor) return workspace.update(text);
+		const end = codeEditor.posFromIndex(codeEditor.getValue().length);
+		codeEditor.replaceRange(text, { line: 0, ch: 0 }, end, '+format');
+		codeEditor.setCursor(0, 0);
+		codeEditor.focus();
 	}
 
 	async function format(lang?: Language) {
@@ -144,12 +137,79 @@
 		picker = null;
 		if (!n) return;
 		workspace.setLang(n.path, l.id, false);
-		textarea?.focus();
+		codeEditor?.focus();
 		if (then === 'format') format(l);
 		else notify('ok', t('editor.toast.langSet', { lang: langName(l) }) + (canPrettyFormat(l) ? t('editor.toast.langSetFmt') : ''), undefined, 2400);
 	}
 
-	function onPaste() {
+	function onPaste(e: ClipboardEvent) {
+		const data = transferFromEvent(e) ?? clipboardTransfer();
+		if (data?.image || (data?.text && !e.clipboardData?.getData('text/plain'))) {
+			e.preventDefault();
+			void pasteMedia(data);
+			return;
+		}
+		detectAfterPaste();
+	}
+
+	async function pasteMedia(data?: { image?: Blob; text?: string }) {
+		const active = workspace.active;
+		if (!data || !active || !codeEditor) return;
+		const from = codeEditor.getCursor('from');
+		const to = codeEditor.getCursor('to');
+		try {
+			let content = data.text ?? '';
+			if (data.image) {
+				const image = data.image;
+				const bmp = await createImageBitmap(image);
+				const scale = Math.min(1, 1600 / Math.max(bmp.width, bmp.height));
+				const canvas = document.createElement('canvas');
+				canvas.width = Math.max(1, Math.round(bmp.width * scale));
+				canvas.height = Math.max(1, Math.round(bmp.height * scale));
+				canvas.getContext('2d')!.drawImage(bmp, 0, 0, canvas.width, canvas.height);
+				bmp.close();
+				const src = await blobDataUrl(await canvasToBlob(canvas, 'image/webp', .9));
+				content = `
+![Imagem](${src})
+`;
+			}
+			if (workspace.active?.path !== active.path || !codeEditor) return;
+			codeEditor.focus();
+			codeEditor.replaceRange(content, from, to, 'paste');
+			if (data.image && (active.scratch || kind === 'markdown')) {
+				if (active.scratch) workspace.setLang(active.path, 'markdown');
+				showDiff = false;
+				showPreview = true;
+				mobilePane = 'preview';
+			}
+			detectAfterPaste();
+		} catch { notify('error', t('app.media.failed')); }
+	}
+
+	const embeddedImages = $derived.by(() => {
+		const text = workspace.active?.content ?? '';
+		return [...text.matchAll(/data:image\/(?:png|jpeg|webp|gif|avif);base64,[a-z\d+/]+=*/gi)];
+	});
+
+	async function copyEmbeddedImage() {
+		const caret = codeEditor ? codeEditor.indexFromPos(codeEditor.getCursor()) : 0;
+		const match = embeddedImages.find((image) => (image.index ?? 0) + image[0].length >= caret) ?? embeddedImages.at(-1);
+		if (!match) return;
+		try {
+			const image = fetch(match[0]).then(async (response) => {
+				const bmp = await createImageBitmap(await response.blob());
+				const canvas = document.createElement('canvas');
+				canvas.width = bmp.width; canvas.height = bmp.height;
+				canvas.getContext('2d')!.drawImage(bmp, 0, 0);
+				bmp.close();
+				return canvasToBlob(canvas);
+			});
+			await writeImageTransfer(image);
+			notify('ok', t('app.media.copied'));
+		} catch { notify('error', t('app.media.failed')); }
+	}
+
+	function detectAfterPaste() {
 		const n = workspace.active;
 		if (!n || !needsDetection(n)) return;
 		// Espera o texto colado entrar no estado
@@ -342,20 +402,8 @@
 			e.preventDefault();
 			workspace.newScratch();
 			showDiff = false;
-			tick().then(() => textarea?.focus());
+			tick().then(() => codeEditor?.focus());
 		}
-	}
-
-	function updateCursor() {
-		if (!textarea) return;
-		const before = textarea.value.slice(0, textarea.selectionStart);
-		const lines = before.split('\n');
-		cursor = { line: lines.length, col: lines[lines.length - 1].length + 1 };
-	}
-
-	function onInput(e: Event) {
-		workspace.update((e.currentTarget as HTMLTextAreaElement).value);
-		updateCursor();
 	}
 
 	function focusNew(k: 'file' | 'dir') {
@@ -363,8 +411,6 @@
 		document.getElementById('new-name')?.focus();
 	}
 
-	const lineCount = $derived(workspace.active ? workspace.active.content.split('\n').length : 1);
-	const lineNumbers = $derived(Array.from({ length: lineCount }, (_, i) => i + 1).join('\n'));
 </script>
 
 <svelte:window onkeydown={onKey} />
@@ -381,7 +427,7 @@
 			<div class="actions" role="toolbar" aria-label={t('editor.toolbar.label')}>
 				<button class="tbtn" title={t('editor.toolbar.toggleTreeTitle')} aria-label={t('editor.toolbar.toggleTree')} aria-pressed={showTree} onclick={() => (showTree = !showTree)}><PanelLeft size={17} /></button>
 				<span class="tsep"></span>
-				<button class="tbtn" title={t('editor.toolbar.newDraftTitle')} aria-label={t('editor.toolbar.newDraft')} onclick={() => { workspace.newScratch(); showDiff = false; tick().then(() => textarea?.focus()); }}><FilePen size={17} /></button>
+				<button class="tbtn" title={t('editor.toolbar.newDraftTitle')} aria-label={t('editor.toolbar.newDraft')} onclick={() => { workspace.newScratch(); showDiff = false; tick().then(() => codeEditor?.focus()); }}><FilePen size={17} /></button>
 				<button class="tbtn" title={t('editor.toolbar.newFile')} aria-label={t('editor.toolbar.newFile')} onclick={() => focusNew('file')}><FilePlus size={17} /></button>
 				<button class="tbtn" title={t('editor.toolbar.newFolder')} aria-label={t('editor.toolbar.newFolder')} onclick={() => focusNew('dir')}><FolderPlus size={17} /></button>
 				{#if workspace.canLocal}
@@ -397,6 +443,10 @@
 					<button class="tbtn" title={t('editor.toolbar.saveAll')} aria-label={t('editor.toolbar.saveAll')} onclick={() => workspace.nodes.filter((n) => n.dirty).forEach((n) => workspace.save(n.path))}><SaveAll size={17} /></button>
 				{/if}
 				<span class="tsep"></span>
+				<button class="tbtn" title={t('app.media.paste')} aria-label={t('app.media.paste')} disabled={!workspace.active || showDiff} onclick={async () => pasteMedia(await readTransfer())}><ClipboardPaste size={17} /></button>
+				{#if embeddedImages.length}
+					<button class="tbtn" title={t('app.media.copyImage')} aria-label={t('app.media.copyImage')} onclick={copyEmbeddedImage}><Image size={17} /></button>
+				{/if}
 				<button class="tbtn" title={t('editor.toolbar.formatTitle')} aria-label={t('editor.toolbar.format')} disabled={!workspace.active || formatting || showDiff} onclick={() => format()}>
 					{#if formatting}<span class="spin"><LoaderCircle size={17} /></span>{:else}<WandSparkles size={17} />{/if}
 				</button>
@@ -518,25 +568,15 @@
 					</section>
 				{:else if workspace.active}
 					<section class="pane code" aria-label={t('editor.code.label')}>
-						<div class="code-wrap">
-							<pre class="gutter" aria-hidden="true">{lineNumbers}</pre>
-							<textarea
-								bind:this={textarea}
-								spellcheck="false"
-								wrap="off"
-								aria-label={t('editor.code.edit', { path: workspace.active.path })}
-								value={workspace.active.content}
-								oninput={onInput}
-								onpaste={onPaste}
-								placeholder={workspace.active.scratch && !workspace.active.content ? t('editor.code.placeholder') : undefined}
-								onkeyup={updateCursor}
-								onclick={updateCursor}
-								onscroll={(e) => {
-									const g = (e.currentTarget as HTMLTextAreaElement).previousElementSibling as HTMLElement;
-									if (g) g.scrollTop = (e.currentTarget as HTMLTextAreaElement).scrollTop;
-								}}
-							></textarea>
-						</div>
+						{#key workspace.active.path}
+							{#await import('./editor/CodeSurface.svelte') then surface}
+								<surface.default value={workspace.active.content} language={current.lang}
+									label={t('editor.code.edit', { path: workspace.active.path })}
+									placeholder={workspace.active.scratch ? t('editor.code.placeholder') : ''}
+									onchange={(text) => workspace.update(text)} onpaste={onPaste}
+									oncursor={(line, col) => cursor = { line, col }} onready={(cm) => codeEditor = cm} />
+							{/await}
+						{/key}
 					</section>
 
 					{#if showPreview && kind && !showDiff}
@@ -595,7 +635,7 @@
 		current={workspace.active?.lang && !workspace.active.langAuto ? workspace.active.lang : null}
 		suggestions={picker.suggestions}
 		onpick={onPick}
-		onclose={() => { picker = null; textarea?.focus(); }}
+		onclose={() => { picker = null; codeEditor?.focus(); }}
 	/>
 {/if}
 
@@ -670,8 +710,6 @@
 	.panes { display: flex; min-width: 0; min-height: 0; flex: 1; }
 	.pane { display: flex; flex-direction: column; min-width: 0; min-height: 0; flex: 1; }
 	.pane.preview { border-left: 1px solid var(--border); background: #0f1117; }
-	.code-wrap { display: grid; grid-template-columns: auto minmax(0, 1fr); flex: 1; min-height: 0; overflow: hidden; font-family: var(--mono); font-size: 0.92rem; line-height: 1.6; }
-	.gutter { margin: 0; padding: 14px 12px 14px 14px; color: var(--text-3); text-align: right; background: rgb(0 0 0 / 0.15); border-right: 1px solid var(--border); overflow: hidden; user-select: none; font: inherit; }
 	textarea { border: 0; resize: none; padding: 14px 18px; background: transparent; outline: none; font-family: var(--mono); font-size: 0.92rem; line-height: 1.6; tab-size: 2; white-space: pre; overflow: auto; min-height: 0; }
 	textarea:focus-visible { outline: none; }
 	iframe { flex: 1; width: 100%; border: 0; background: #fff; }
@@ -737,7 +775,6 @@
 		.editor.no-tree .body { grid-template-rows: minmax(0, 1fr); }
 		.tree { border-right: 0; border-bottom: 1px solid var(--border); }
 		.panes { flex-direction: column; }
-		.code-wrap { font-size: 0.85rem; }
 		.pane.preview { border-left: 0; }
 		.mobile-only { display: block; }
 		.editor[data-pane='code'] .pane.preview { display: none; }

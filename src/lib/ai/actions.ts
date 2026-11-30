@@ -9,6 +9,14 @@ import {
 	cnpjCheck, validateCnpj, randomCpfBase, randomCnpjBase, maskCpf, maskCnpj, whatsappLink, hmac, toHex,
 	toBase64, timingSafeEqual, type LoremKind, type LoremLang
 } from '../tools/gen.ts';
+import { convertBase64, convertUrl, convertHtml, convertString, decodeJwt, toBase64Url, type ConversionMode } from '../tools/encoding.ts';
+import { HASH_ALGORITHMS, hashText, type HashAlgorithm } from '../tools/hash.ts';
+import { EPOCH_UNITS, epochValues, parseTimestamp, type EpochUnit } from '../tools/time.ts';
+import { parseUrlQuery } from '../tools/url-query.ts';
+import {
+	DEFAULT_FAKE_FIELDS, FAKE_FIELD_TYPES, MAX_FAKE_FIELDS, MAX_FAKE_KEY, MAX_FAKE_RECORDS, MAX_FIXED_TEXT,
+	generateFakeData, validateFakeData, type FakeField
+} from '../tools/fake-data.ts';
 import { describeCron } from '../tools/cron.ts';
 import { decodeWamid, encodeWamid, signWebhook, verifyWebhook } from '../tools/whatsapp.ts';
 import { LANGUAGES, getLanguage, languageFromName, detectLanguage, searchLanguages } from '../editor/languages.ts';
@@ -19,26 +27,12 @@ export const API_VERSION = '1.0.0';
 
 type Algo = 'SHA-1' | 'SHA-256' | 'SHA-384' | 'SHA-512';
 const ALGOS = ['SHA-1', 'SHA-256', 'SHA-384', 'SHA-512'] as const;
-const enc = new TextEncoder();
 
 const obj = (properties: ObjectSchema['properties'], required: string[] = []): ObjectSchema => ({ type: 'object', properties, required });
 const define = <I,>(a: Action<I>) => a as unknown as Action;
 
 function encodeBuf(buf: ArrayBuffer, encoding: string) {
-	return encoding === 'base64' ? toBase64(buf) : encoding === 'base64url' ? toBase64(buf).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '') : toHex(buf);
-}
-
-function b64ToBytes(s: string): Uint8Array {
-	const norm = s.trim().replace(/-/g, '+').replace(/_/g, '/').replace(/\s/g, '');
-	const pad = norm + '='.repeat((4 - (norm.length % 4)) % 4);
-	const bin = atob(pad);
-	return Uint8Array.from(bin, (c) => c.charCodeAt(0));
-}
-
-function bytesToB64(bytes: Uint8Array) {
-	let s = '';
-	for (const b of bytes) s += String.fromCharCode(b);
-	return btoa(s);
+	return encoding === 'base64' ? toBase64(buf) : encoding === 'base64url' ? toBase64Url(toBase64(buf)) : toHex(buf);
 }
 
 /** Entropia estimada de uma senha existente pelo tamanho do alfabeto que ela usa. */
@@ -169,19 +163,20 @@ export const actions: Action[] = [
 			return { valid: timingSafeEqual(got, expected), expected, algorithm, encoding };
 		}
 	}),
-	define<{ text: string; algorithm: Algo; encoding: string }>({
+	define<{ text: string; algorithm: HashAlgorithm; encoding: string }>({
 		name: 'hash_digest',
-		title: 'Hash (SHA)',
-		description: 'Compute a SHA-1/SHA-256/SHA-384/SHA-512 digest of a UTF-8 text.',
+		title: 'Hash (MD5 / SHA)',
+		description: 'Compute an MD5, SHA-1, SHA-256, SHA-384 or SHA-512 digest of UTF-8 text. MD5 is provided for legacy checksums.',
 		category: 'seguranca',
+		uiTool: 'hash',
 		readOnly: true,
 		input: obj({
 			text: { type: 'string', description: 'Input text (UTF-8).' },
-			algorithm: { type: 'string', enum: ALGOS, default: 'SHA-256' },
+			algorithm: { type: 'string', enum: HASH_ALGORITHMS, default: 'SHA-256' },
 			encoding: { type: 'string', enum: ['hex', 'base64', 'base64url'], default: 'hex' }
 		}, ['text']),
 		async run({ text, algorithm, encoding }) {
-			return { digest: encodeBuf(await crypto.subtle.digest(algorithm, enc.encode(text)), encoding), algorithm, encoding };
+			return { digest: await hashText(text, algorithm, encoding), algorithm, encoding };
 		}
 	}),
 
@@ -376,99 +371,85 @@ export const actions: Action[] = [
 	}),
 
 	// ------------------------------------------------------------------ Encode / decode
-	define<{ text: string; mode: string; urlSafe: boolean }>({
+	define<{ text: string; mode: ConversionMode; urlSafe: boolean }>({
 		name: 'base64',
 		title: 'Base64',
 		description: 'Encode UTF-8 text to Base64 or decode Base64/Base64URL back to UTF-8 text.',
 		category: 'encode',
+		uiTool: 'encode',
 		readOnly: true,
 		input: obj({
 			text: { type: 'string' },
 			mode: { type: 'string', enum: ['encode', 'decode'], default: 'encode' },
 			urlSafe: { type: 'boolean', default: false, description: 'Use Base64URL (- _ and no padding) when encoding.' }
 		}, ['text']),
-		run({ text, mode, urlSafe }) {
-			if (mode === 'decode') {
-				try {
-					return { result: new TextDecoder('utf-8', { fatal: true }).decode(b64ToBytes(text)) };
-				} catch {
-					throw new ActionError('Input is not valid Base64 (or does not decode to UTF-8 text).', 'invalid_input');
-				}
-			}
-			const b = bytesToB64(enc.encode(text));
-			return { result: urlSafe ? b.replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '') : b };
-		}
+		run: ({ text, mode, urlSafe }) => ({ result: convertBase64(text, mode, urlSafe) })
 	}),
-	define<{ text: string; mode: string; component: boolean }>({
+	define<{ text: string; mode: ConversionMode; component: boolean }>({
 		name: 'url_encode',
 		title: 'URL encode/decode',
 		description: 'Percent-encode or decode text for URLs. component=true uses encodeURIComponent (for query values); false uses encodeURI (for whole URLs).',
 		category: 'encode',
+		uiTool: 'encode',
 		readOnly: true,
 		input: obj({
 			text: { type: 'string' },
 			mode: { type: 'string', enum: ['encode', 'decode'], default: 'encode' },
 			component: { type: 'boolean', default: true }
 		}, ['text']),
-		run({ text, mode, component }) {
-			try {
-				if (mode === 'decode') return { result: component ? decodeURIComponent(text.replace(/\+/g, ' ')) : decodeURI(text) };
-				return { result: component ? encodeURIComponent(text) : encodeURI(text) };
-			} catch {
-				throw new ActionError('Malformed percent-encoding.', 'invalid_input');
-			}
-		}
+		run: ({ text, mode, component }) => ({ result: convertUrl(text, mode, component) })
+	}),
+	define<{ text: string; mode: ConversionMode }>({
+		name: 'html_entities',
+		title: 'Entidades HTML',
+		description: 'Encode text as HTML entities or decode named and numeric HTML character references.',
+		category: 'encode',
+		uiTool: 'encode',
+		readOnly: true,
+		input: obj({
+			text: { type: 'string', default: '' },
+			mode: { type: 'string', enum: ['encode', 'decode'], default: 'encode' }
+		}),
+		run: ({ text, mode }) => ({ result: convertHtml(text, mode) })
+	}),
+	define<{ text: string; mode: ConversionMode }>({
+		name: 'string_escape',
+		title: 'Escaping de strings',
+		description: 'Encode plain text as a double-quoted JSON/JavaScript string literal, or decode that literal without evaluating code.',
+		category: 'encode',
+		uiTool: 'encode',
+		readOnly: true,
+		input: obj({
+			text: { type: 'string', default: '' },
+			mode: { type: 'string', enum: ['encode', 'decode'], default: 'encode' }
+		}),
+		run: ({ text, mode }) => ({ result: convertString(text, mode) })
 	}),
 	define<{ token: string }>({
 		name: 'jwt_decode',
 		title: 'Decodificar JWT',
-		description: 'Decode a JSON Web Token header and payload WITHOUT verifying the signature. Reports iat/nbf/exp as ISO dates and whether it is expired.',
+		description: 'Decode a JSON Web Token header and payload, and return the original signature segment without verifying it. Reports iat/nbf/exp as ISO dates and whether it is expired.',
 		category: 'encode',
+		uiTool: 'jwt',
 		readOnly: true,
 		input: obj({ token: { type: 'string', description: 'The JWT (xxx.yyy.zzz). A leading "Bearer " is ignored.' } }, ['token']),
-		run({ token }) {
-			const parts = token.trim().replace(/^Bearer\s+/i, '').split('.');
-			if (parts.length < 2) throw new ActionError('Not a JWT: expected header.payload.signature.', 'invalid_input');
-			const part = (s: string) => {
-				try {
-					return JSON.parse(new TextDecoder().decode(b64ToBytes(s)));
-				} catch {
-					throw new ActionError('JWT header/payload is not valid Base64URL JSON.', 'invalid_input');
-				}
-			};
-			const header = part(parts[0]);
-			const payload = part(parts[1]);
-			const iso = (v: unknown) => (typeof v === 'number' ? new Date(v * 1000).toISOString() : undefined);
-			const now = Date.now() / 1000;
-			return {
-				header,
-				payload,
-				signaturePresent: !!parts[2],
-				verified: false,
-				times: { issuedAt: iso(payload.iat), notBefore: iso(payload.nbf), expiresAt: iso(payload.exp) },
-				expired: typeof payload.exp === 'number' ? payload.exp < now : null
-			};
-		}
+		run: ({ token }) => decodeJwt(token, true)
 	}),
-	define<{ value?: string; timezone?: string }>({
+	define<{ value?: string; timezone?: string; unit: EpochUnit }>({
 		name: 'timestamp_convert',
 		title: 'Converter timestamp',
-		description: 'Convert between Unix time (seconds or milliseconds, auto-detected) and ISO 8601 dates. Empty value = now. Also returns the date formatted in the given IANA timezone.',
+		description: 'Convert between Unix time (seconds or milliseconds) and ISO 8601 dates. Empty value = now. Also returns the date formatted in the given IANA timezone.',
 		category: 'dev',
+		uiTool: 'timestamp',
 		readOnly: true,
 		input: obj({
 			value: { type: 'string', description: 'Unix seconds/ms (e.g. "1735689600") or a date string (e.g. "2026-01-01T12:00:00Z"). Empty = now.' },
+			unit: { type: 'string', enum: EPOCH_UNITS, default: 'auto', description: 'Unit for numerical inputs. Auto treats absolute values below 100 billion as seconds.' },
 			timezone: { type: 'string', description: 'IANA timezone for the "local" field, e.g. "America/Sao_Paulo".' }
 		}),
-		run({ value, timezone }) {
-			let d: Date;
-			const v = value?.trim();
-			if (!v) d = new Date();
-			else if (/^-?\d+(\.\d+)?$/.test(v)) {
-				const n = Number(v);
-				d = new Date(Math.abs(n) < 1e11 ? n * 1000 : n);
-			} else d = new Date(v);
-			if (Number.isNaN(d.getTime())) throw new ActionError(`Could not parse "${value}" as a date or Unix timestamp.`, 'invalid_input');
+		run({ value, timezone, unit }) {
+			const d = value?.trim() ? parseTimestamp(value, unit) : new Date();
+			if (!d) throw new ActionError(`Could not parse "${value}" as a date or Unix timestamp.`, 'invalid_input');
 			const tz = timezone || Intl.DateTimeFormat().resolvedOptions().timeZone;
 			let local: string;
 			try {
@@ -476,11 +457,62 @@ export const actions: Action[] = [
 			} catch {
 				throw new ActionError(`Unknown timezone "${tz}".`, 'invalid_input');
 			}
-			return { iso: d.toISOString(), unixSeconds: Math.floor(d.getTime() / 1000), unixMilliseconds: d.getTime(), timezone: tz, local };
+			return { iso: d.toISOString(), ...epochValues(d), timezone: tz, local };
+		}
+	}),
+	define<{ url: string }>({
+		name: 'url_parse',
+		title: 'Analisar URL',
+		description: 'Split a URL or standalone query string into its base, query and fragment, and return the decoded parameter pairs in their original order, including duplicate keys.',
+		category: 'dev',
+		uiTool: 'url-query',
+		readOnly: true,
+		input: obj({
+			url: { type: 'string', description: 'An absolute or relative URL, or a query string such as "?tag=web&tag=api".' }
+		}, ['url']),
+		run({ url }) {
+			return parseUrlQuery(url);
 		}
 	}),
 
 	// ------------------------------------------------------------------ Conteúdo
+	define<{ count: number; fields: FakeField[] }>({
+		name: 'fake_data_generate',
+		title: 'Gerar dados fictícios',
+		description: 'Generate a list of JSON records using custom keys and field types. Includes Brazilian names, example.test emails, formatted Brazilian ZIP codes, documented Stripe test card numbers and Lorem Ipsum.',
+		category: 'conteudo',
+		uiTool: 'fake-data',
+		readOnly: true,
+		input: obj({
+			count: { type: 'integer', minimum: 1, maximum: MAX_FAKE_RECORDS, default: 10, description: 'Number of records.' },
+			fields: {
+				type: 'array', default: DEFAULT_FAKE_FIELDS,
+				description: `Array of 1–${MAX_FAKE_FIELDS} field definitions. Keys must be unique. For type "text", provide the fixed string in "value".`,
+				items: obj({
+					key: { type: 'string', maxLength: MAX_FAKE_KEY },
+					type: { type: 'string', enum: FAKE_FIELD_TYPES },
+					value: { type: 'string', maxLength: MAX_FIXED_TEXT }
+				}, ['key', 'type'])
+			}
+		}),
+		examples: [{ count: 3, fields: [{ key: 'id', type: 'sequence' }, { key: 'nome', type: 'name' }, { key: 'email', type: 'email' }] }],
+		run({ count, fields }) {
+			const issue = validateFakeData(count, fields);
+			if (issue) {
+				const errors = {
+					count: `Use an integer between 1 and ${MAX_FAKE_RECORDS}.`,
+					fields: `Use between 1 and ${MAX_FAKE_FIELDS} field definitions.`,
+					key: `Provide a non-empty key of up to ${MAX_FAKE_KEY} characters.`,
+					duplicate: 'Field keys must be unique.',
+					type: `Use one of these field types: ${FAKE_FIELD_TYPES.join(', ')}.`,
+					value: `Provide a string of up to ${MAX_FIXED_TEXT} characters.`
+				};
+				const prefix = 'row' in issue ? `Field ${issue.row}: ` : '';
+				throw new ActionError(prefix + errors[issue.code], 'invalid_input');
+			}
+			return { records: generateFakeData(count, fields) };
+		}
+	}),
 	define<{ kind: LoremKind; count: number; style: LoremLang }>({
 		name: 'lorem_generate',
 		title: 'Lorem / Mussum Ipsum',
@@ -636,7 +668,7 @@ export const actions: Action[] = [
 		name: 'cpf_generate',
 		title: 'Gerar CPF',
 		description: 'Generate valid (check-digit correct) Brazilian CPF numbers for testing. They are random, not real people.',
-		category: 'documentos',
+		category: 'conteudo',
 		uiTool: 'cpf-cnpj',
 		readOnly: true,
 		input: obj({
@@ -651,7 +683,7 @@ export const actions: Action[] = [
 		name: 'cpf_validate',
 		title: 'Validar CPF',
 		description: 'Validate a Brazilian CPF (check digits). Accepts with or without mask.',
-		category: 'documentos',
+		category: 'conteudo',
 		uiTool: 'cpf-cnpj',
 		readOnly: true,
 		input: obj({ value: { type: 'string' } }, ['value']),
@@ -664,7 +696,7 @@ export const actions: Action[] = [
 		name: 'cnpj_generate',
 		title: 'Gerar CNPJ',
 		description: 'Generate valid Brazilian CNPJ numbers for testing, numeric or the new alphanumeric format (Receita Federal, 2026).',
-		category: 'documentos',
+		category: 'conteudo',
 		uiTool: 'cpf-cnpj',
 		readOnly: true,
 		input: obj({
@@ -680,7 +712,7 @@ export const actions: Action[] = [
 		name: 'cnpj_validate',
 		title: 'Validar CNPJ',
 		description: 'Validate a Brazilian CNPJ (numeric or alphanumeric). Accepts with or without mask.',
-		category: 'documentos',
+		category: 'conteudo',
 		uiTool: 'cpf-cnpj',
 		readOnly: true,
 		input: obj({ value: { type: 'string' } }, ['value']),
