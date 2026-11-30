@@ -11,7 +11,7 @@
 	import ApiConsole from '#lib/components/ApiConsole.svelte';
 	import { clipboard } from '#lib/clipboard/history.svelte.ts';
 	import { ui, type AppId } from '#lib/ai/ui.svelte.ts';
-	import { ChevronDown, PanelLeftOpen } from '@lucide/svelte';
+	import { PanelLeftOpen } from '@lucide/svelte';
 	import type { Snippet } from 'svelte';
 	import { abs } from '#lib/seo/site.ts';
 
@@ -20,10 +20,34 @@
 	let { imageView, motionView, ownHead = false }: { imageView?: Snippet; motionView?: Snippet; ownHead?: boolean } = $props();
 
 	let windowEl: HTMLElement | undefined = $state();
+	let tabsEl: HTMLElement | undefined = $state();
 	let urlReady = $state(false);
 
 	const cat = $derived(categories.find((c) => c.id === ui.current) ?? null);
 	const title = $derived(ui.current === 'editor' ? t('app.dock.editor') : ui.current === 'image' ? t('app.dock.image') : ui.current === 'motion' ? t('app.dock.motion') : ui.current === 'pdf' ? t('app.dock.pdf') : ui.current === 'clipboard' ? t('app.dock.clipboard') : ui.current === 'api' ? t('app.dock.api') : cat ? categoryLabel(cat.id) : '');
+
+	// Ferramenta ativa da categoria: sempre uma aba selecionada (a primeira se nada vier da URL).
+	const activeTool = $derived(cat ? (ui.openTool && cat.tools.includes(ui.openTool) ? ui.openTool : cat.tools[0]) : null);
+
+	// Abas no topbar (padrão ARIA tabs): setas/Home/End trocam de ferramenta.
+	function onTabKey(e: KeyboardEvent) {
+		if (!cat || !activeTool) return;
+		const i = cat.tools.indexOf(activeTool);
+		const n = cat.tools.length;
+		const next = e.key === 'ArrowRight' ? (i + 1) % n : e.key === 'ArrowLeft' ? (i - 1 + n) % n : e.key === 'Home' ? 0 : e.key === 'End' ? n - 1 : -1;
+		if (next < 0) return;
+		e.preventDefault();
+		ui.openTool = cat.tools[next];
+		tabsEl?.querySelector<HTMLButtonElement>(`#tab-${cat.tools[next]}`)?.focus();
+	}
+
+	// Mantém a aba ativa visível quando a lista rola na horizontal (celular).
+	$effect(() => {
+		const id = activeTool;
+		const el = tabsEl;
+		if (!id || !el) return;
+		untrack(() => el.querySelector<HTMLElement>(`#tab-${id}`)?.scrollIntoView({ block: 'nearest', inline: 'nearest' }));
+	});
 
 	onMount(() => {
 		// Link direto: /?app=dev&tool=uuid (ou só ?tool=uuid)
@@ -88,8 +112,15 @@
 	<section class="window" bind:this={windowEl} aria-label={title}>
 		{#if cat}
 			<header class="titlebar">
-				<h1 id="win-title" class="title">{title}</h1>
-				<span class="sub">{t('app.toolsCount', { count: cat.tools.length })}</span>
+				<h1 id="win-title" class="title" title={t('app.toolsCount', { count: cat.tools.length })}>{title}</h1>
+				<div class="tabs" role="tablist" aria-labelledby="win-title" bind:this={tabsEl}>
+					{#each cat.tools as id (id)}
+						{@const on = activeTool === id}
+						<button class="tab" class:on role="tab" id={`tab-${id}`} data-tool={id} aria-selected={on} aria-controls={`panel-${id}`} tabindex={on ? 0 : -1} title={toolDescription(id)} onclick={() => (ui.openTool = id)} onkeydown={onTabKey}>
+							{toolTitle(id)}
+						</button>
+					{/each}
+				</div>
 			</header>
 		{/if}
 
@@ -122,27 +153,12 @@
 			{:else if ui.current === 'api'}
 				<ApiConsole />
 			{:else if cat}
-				<div class="accordion">
-					{#each cat.tools as id (id)}
-						{@const isOpen = ui.openTool === id}
-						<div class="item" class:open={isOpen} data-tool={id}>
-							<h2 class="head">
-								<button class="trigger" aria-expanded={isOpen} aria-controls={`panel-${id}`} id={`btn-${id}`} onclick={() => ui.toggle(id)}>
-									<span class="txt">
-										<strong>{toolTitle(id)}</strong>
-										<span class="desc">{toolDescription(id)}</span>
-									</span>
-									<span class="chev" class:rot={isOpen}><ChevronDown size={18} /></span>
-								</button>
-							</h2>
-							{#if isOpen}
-								<div class="panel" id={`panel-${id}`} role="region" aria-labelledby={`btn-${id}`}>
-									<ToolView {id} />
-								</div>
-							{/if}
-						</div>
-					{/each}
-				</div>
+				{#key activeTool}
+					<div class="panel" id={`panel-${activeTool}`} role="tabpanel" aria-labelledby={`tab-${activeTool}`}>
+						<p class="desc">{toolDescription(activeTool!)}</p>
+						<ToolView id={activeTool!} />
+					</div>
+				{/key}
 			{/if}
 		</div>
 	</section>
@@ -181,33 +197,40 @@
 		overflow: hidden;
 	}
 	.titlebar {
-		display: flex; align-items: baseline; gap: 12px; padding: 14px 20px;
+		display: flex; align-items: center; gap: 16px; padding: 0 12px 0 20px; min-height: 52px;
 		border-bottom: 1px solid var(--border);
 		background: rgb(255 255 255 / 0.02);
 	}
-	.title { font-size: 1.05rem; font-weight: 650; letter-spacing: -0.01em; }
-	.sub { color: var(--text-3); font-size: 0.82rem; }
+	.title { font-size: 1.05rem; font-weight: 650; letter-spacing: -0.01em; white-space: nowrap; flex-shrink: 0; }
+	.tabs {
+		flex: 1; min-width: 0; display: flex; align-items: center; gap: 2px; align-self: stretch;
+		overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain;
+		mask-image: linear-gradient(90deg, #000 calc(100% - 24px), transparent);
+	}
+	.tabs::-webkit-scrollbar { display: none; }
+	.tab {
+		position: relative; flex-shrink: 0; height: 36px; padding: 0 12px; border: 0; border-radius: 9px;
+		background: none; color: var(--text-2); font-size: 0.86rem; font-weight: 550; white-space: nowrap;
+		transition: background 0.15s, color 0.15s;
+	}
+	.tab:hover { background: rgb(255 255 255 / 0.05); color: var(--text); }
+	.tab:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+	.tab.on { color: var(--text); background: rgb(221 32 107 / 0.14); }
+	.tab.on::after { content: ''; position: absolute; left: 12px; right: 12px; bottom: -8px; height: 2px; border-radius: 2px; background: var(--accent); }
 	.content { flex: 1; min-height: 0; overflow: auto; }
 
-	.accordion { width: 100%; max-width: 1100px; margin: 0 auto; padding: var(--space-3); display: grid; gap: var(--space-2); align-content: start; }
-	.item { border: 1px solid var(--border); border-radius: var(--radius); background: rgb(0 0 0 / 0.14); transition: border-color 0.2s var(--ease), background 0.2s; }
-	.item.open { border-color: rgb(221 32 107 / 0.35); background: rgb(0 0 0 / 0.22); }
-	.head { margin: 0; font-size: inherit; }
-	.trigger {
-		width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 12px;
-		background: none; border: 0; padding: 14px 16px; color: var(--text); text-align: left; border-radius: var(--radius);
-	}
-	.trigger:hover { background: rgb(255 255 255 / 0.03); }
-	.txt { display: grid; gap: 2px; }
-	.txt strong { font-weight: 600; }
-	.desc { font-size: 0.82rem; color: var(--text-3); }
-	.chev { color: var(--text-2); transition: transform 0.25s var(--ease); display: inline-flex; }
-	.chev.rot { transform: rotate(180deg); }
-	.panel { padding: 4px 18px 20px; animation: fade 0.25s var(--ease); }
+	.panel { width: 100%; max-width: 1100px; margin: 0 auto; padding: var(--space-3) 20px 28px; animation: fade 0.22s var(--ease); }
+	.panel .desc { margin: 0 0 var(--space-3); font-size: 0.86rem; color: var(--text-3); }
 	@keyframes fade { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
 
 	@media (max-width: 720px) {
 		.window { left: 6px; right: 6px; top: 6px; bottom: 76px; }
+		.titlebar { flex-wrap: wrap; gap: 0; padding: 10px 0 0; }
+		.title { padding: 0 16px 4px; }
+		.tabs { flex-basis: 100%; padding: 0 8px 8px; }
+		.tab { height: 44px; }
+		.tab.on::after { bottom: 2px; }
+		.panel { padding: var(--space-3) 14px 24px; }
 	}
 	/* Modo automação: sem dock, a janela ocupa a tela toda. */
 	.desktop.automation .window { inset: 0; border: 0; border-radius: 0; box-shadow: none; }
@@ -224,5 +247,5 @@
 	.exit-auto:active { transform: none; }
 	.exit-auto kbd { font-family: var(--mono); font-size: 0.7rem; color: var(--text-3); border: 1px solid var(--border); border-radius: 5px; padding: 1px 5px; }
 	@media (max-width: 720px) { .exit-auto kbd { display: none; } }
-	@media (prefers-reduced-motion: reduce) { .exit-auto { animation: none; transition: none; } }
+	@media (prefers-reduced-motion: reduce) { .exit-auto, .panel { animation: none; transition: none; } }
 </style>
