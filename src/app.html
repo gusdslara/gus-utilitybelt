@@ -6,6 +6,10 @@
 		<meta name="color-scheme" content="dark" />
 		<meta name="theme-color" content="#0b0d12" />
 		<link rel="icon" href="%sveltekit.assets%/favicon.png" />
+		<!-- Aviso de versão nova (apps-hub/web/gl-web-update.js). Cada rota pré-renderizada tem preloads
+		     próprios, então a versão vem do _app/version.json que o SvelteKit gera a cada build. -->
+		<meta name="gl-version-url" content="/_app/version.json" />
+		<script src="/gl-web-update.js" defer></script>
 		%sveltekit.head%
 	</head>
 	<body data-sveltekit-preload-data="hover">
