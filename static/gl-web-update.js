@@ -18,6 +18,8 @@
     return;
   }
   var EVERY = 5 * 60 * 1000;
+  // Sempre a mesma URL (a da abertura): num SPA, cada rota pré-renderizada tem preloads próprios.
+  var PAGE = location.pathname;
   var baseline = null;
   var dismissed = null;
   var busy = false;
@@ -48,7 +50,7 @@
         return r.json().then(function (j) { return String(j.build || j.version || JSON.stringify(j)); });
       });
     }
-    return fetch(bust(location.pathname), { cache: "no-store", credentials: "same-origin" }).then(function (r) {
+    return fetch(bust(PAGE), { cache: "no-store", credentials: "same-origin" }).then(function (r) {
       if (!r.ok) return null;
       return r.text().then(function (html) {
         // Só os assets do build (estáveis entre requisições; mudam a cada deploy).
@@ -76,16 +78,45 @@
     show(sig);
   }
 
+  /** Espera o service worker novo terminar de instalar (máx. 10 s) e pede para ele assumir. */
+  function activate(r) {
+    return new Promise(function (done) {
+      var sw = r.installing || r.waiting;
+      if (!sw) return done();
+      var finish = function () {
+        if (r.waiting) r.waiting.postMessage({ type: "SKIP_WAITING" });
+        done();
+      };
+      if (sw.state === "installed") return finish();
+      var t = setTimeout(finish, 10000);
+      sw.addEventListener("statechange", function () {
+        if (sw.state === "installed" || sw.state === "activated" || sw.state === "redundant") {
+          clearTimeout(t);
+          finish();
+        }
+      });
+    });
+  }
+
   function apply() {
-    var go = function () { location.reload(); };
+    var reloaded = false;
+    var go = function () {
+      if (reloaded) return;
+      reloaded = true;
+      location.reload();
+    };
     if (!("serviceWorker" in navigator)) return go();
+    var hadController = !!navigator.serviceWorker.controller;
     navigator.serviceWorker.getRegistrations().then(function (regs) {
       return Promise.all(regs.map(function (r) {
-        return r.update().then(function () {
-          if (r.waiting) r.waiting.postMessage({ type: "SKIP_WAITING" });
-        }).catch(function () {});
+        return r.update().then(function () { return activate(r); }).catch(function () {});
       }));
-    }).then(go, go);
+    }).then(function () {
+      // Com controller, espera o SW novo assumir (controllerchange); se não vier em 3 s, recarrega mesmo assim.
+      if (!hadController) return go();
+      navigator.serviceWorker.addEventListener("controllerchange", go);
+      setTimeout(go, 3000);
+    }, go);
   }
 
   function show(sig) {
