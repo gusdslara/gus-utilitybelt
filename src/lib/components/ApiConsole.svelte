@@ -2,20 +2,34 @@
 	// Console das ações (mesmo catálogo usado por MCP, WebMCP, CLI e window.utilitybelt).
 	// Formulário gerado pelo JSON Schema; em /run?action=… preenche pela URL e executa sozinho,
 	// para IAs de navegador que só conseguem abrir links e ler a página.
-	import { onMount, tick } from 'svelte';
+	import { onMount } from 'svelte';
 	import { listActions, callAction, getAction } from '#lib/ai/actions.ts';
 	import { t, type MessageKey } from '#lib/i18n/index.svelte.ts';
-	import type { Action, JsonSchema } from '#lib/ai/schema.ts';
+	import { inputFromQuery } from '#lib/ai/query.ts';
+	import { ActionError, type Action, type JsonSchema } from '#lib/ai/schema.ts';
 	import { ensureAppActions } from '#lib/ai/bridge.ts';
 	import { ui } from '#lib/ai/ui.svelte.ts';
+	import { SITE_URL } from '#lib/seo/site.ts';
 	import { replaceState } from '$app/navigation';
 	import CopyButton from './tools/CopyButton.svelte';
-	import { Play, Search, LoaderCircle, CircleCheck, CircleAlert, Terminal, Braces, Link2, Plug } from '@lucide/svelte';
+	import { Play, Search, LoaderCircle, CircleCheck, CircleAlert, Terminal, Braces, Link2, Plug, Download } from '@lucide/svelte';
 
 	let { standalone = false }: { standalone?: boolean } = $props();
 
-	const LONG = new Set(['code', 'text', 'content', 'original', 'modified', 'message', 'token']);
+	const LONG = new Set(['code', 'text', 'content', 'original', 'modified', 'message', 'token', 'markdown', 'outline']);
+	const isJson = (p: JsonSchema) => p.type === 'array' || p.type === 'object';
+	/** Valor → texto do campo: listas e objetos viram JSON. */
+	const toField = (v: unknown) => (v === undefined || v === null ? '' : typeof v === 'object' ? JSON.stringify(v) : String(v));
 
+	const PENDING = `This page runs the tool in your browser with JavaScript. If this text does not change, your client does not execute JavaScript and there is no result here.
+Run it on your machine instead (Node 20+, Bun or Deno):
+  curl -fsSLO ${SITE_URL}/cli/ub.mjs
+  node ub.mjs <action> --param value
+MCP: node ub.mjs mcp | Local HTTP API: node ub.mjs serve
+Guide: ${SITE_URL}/llms.txt`;
+	const extension = (dataUrl: string) => ({ 'image/jpeg': 'jpg', 'image/svg+xml': 'svg', 'image/x-icon': 'ico', 'image/vnd.adobe.photoshop': 'psd', 'text/plain': 'txt' })[dataUrl.slice(5, dataUrl.indexOf(';'))] ?? dataUrl.slice(dataUrl.indexOf('/') + 1, dataUrl.indexOf(';'));
+
+	let ready = $state(false);
 	let all = $state<Action[]>([]);
 	let query = $state('');
 	let selected = $state<string>('uuid_generate');
@@ -38,7 +52,7 @@
 
 	function defaults(a: Action) {
 		const v: Record<string, string | boolean> = {};
-		for (const [k, p] of Object.entries(a.input.properties)) v[k] = p.type === 'boolean' ? Boolean(p.default) : p.default !== undefined ? String(p.default) : '';
+		for (const [k, p] of Object.entries(a.input.properties)) v[k] = p.type === 'boolean' ? Boolean(p.default) : toField(p.default);
 		return v;
 	}
 
@@ -50,6 +64,15 @@
 		result = null;
 	}
 
+	/** JSON ainda incompleto segue como texto; a validação da ação explica o erro. */
+	function parseField(v: string) {
+		try {
+			return JSON.parse(v) as unknown;
+		} catch {
+			return v;
+		}
+	}
+
 	/** Só o que difere do padrão (deixa URL/CLI curtos). */
 	const input = $derived.by(() => {
 		if (!action) return {};
@@ -58,8 +81,8 @@
 			const v = values[k];
 			if (p.type === 'boolean') {
 				if (v !== Boolean(p.default)) out[k] = v;
-			} else if (v !== '' && v !== undefined && v !== String(p.default ?? '')) {
-				out[k] = p.type === 'number' || p.type === 'integer' ? Number(v) : v;
+			} else if (v !== '' && v !== undefined && v !== toField(p.default)) {
+				out[k] = p.type === 'number' || p.type === 'integer' ? Number(v) : isJson(p) ? parseField(String(v)) : v;
 			}
 		}
 		return out;
@@ -77,7 +100,7 @@
 
 	function syncUrl() {
 		const p = new URLSearchParams({ action: selected });
-		for (const [k, v] of Object.entries(input)) p.set(k, String(v));
+		for (const [k, v] of Object.entries(input)) p.set(k, toField(v));
 		replaceState(`${location.pathname}?${p}`, {});
 	}
 
@@ -85,17 +108,18 @@
 	const code = $derived.by(() => {
 		const json = JSON.stringify(input);
 		const params = new URLSearchParams({ action: selected });
-		for (const [k, v] of Object.entries(input)) params.set(k, String(v));
+		for (const [k, v] of Object.entries(input)) params.set(k, toField(v));
 		if (snippet === 'url') return `${origin}/run?${params}`;
 		if (snippet === 'js') return `await utilitybelt.call('${selected}', ${JSON.stringify(input, null, 2)})`;
-		if (snippet === 'cli') return `bun run ub ${selected}${Object.entries(input).map(([k, v]) => ` --${k} ${shellQuote(String(v))}`).join('')}`;
+		if (snippet === 'cli') return `node ub.mjs ${selected}${Object.entries(input).map(([k, v]) => ` --${k} ${shellQuote(toField(v))}`).join('')}`;
 		return JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: selected, arguments: JSON.parse(json) } }, null, 2);
 	});
 
 	const resultText = $derived(result ? JSON.stringify(result.ok ? result.result : result.error, null, 2) : '');
+	const file = $derived(result?.ok ? ((result.result as { dataUrl?: string }).dataUrl ?? null) : null);
 	const image = $derived.by(() => {
-		const r = result?.ok ? (result.result as { svg?: string; dataUrl?: string }) : null;
-		if (r?.dataUrl) return r.dataUrl;
+		const r = result?.ok ? (result.result as { svg?: string }) : null;
+		if (file?.startsWith('data:image/')) return file;
 		if (r?.svg) return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(r.svg)}`;
 		return null;
 	});
@@ -104,26 +128,32 @@
 		if (p.enum) return 'enum';
 		if (p.type === 'boolean') return 'bool';
 		if (p.type === 'number' || p.type === 'integer') return 'num';
-		return LONG.has(k) ? 'long' : 'text';
+		return isJson(p) || LONG.has(k) ? 'long' : 'text';
 	}
 
 	onMount(async () => {
 		origin = location.origin;
 		ensureAppActions(); // o onMount do layout roda depois deste
 		all = listActions();
+		ready = true;
 		const url = new URL(location.href);
 		const name = url.searchParams.get('action');
-		if (name && getAction(name)) {
-			choose(name);
-			const raw = url.searchParams.get('input');
-			const fromJson = raw ? (() => { try { return JSON.parse(raw); } catch { return {}; } })() : {};
-			for (const k of Object.keys(values)) {
-				const v = fromJson[k] ?? url.searchParams.get(k);
-				if (v === null || v === undefined) continue;
-				values[k] = typeof values[k] === 'boolean' ? /^(true|1|yes|sim|on)$/i.test(String(v)) || v === true : String(v);
+		if (name) {
+			// A entrada da URL vai crua para a ação: parâmetro errado, JSON inválido e ação inexistente viram erro visível.
+			running = true;
+			try {
+				const raw = inputFromQuery(url.searchParams);
+				const a = getAction(name);
+				if (a) {
+					choose(name);
+					for (const [k, p] of Object.entries(a.input.properties)) if (raw[k] !== undefined) values[k] = p.type === 'boolean' ? /^(true|1|yes|sim|on)$/i.test(String(raw[k])) : toField(raw[k]);
+				}
+				else selected = name; // some o formulário; o erro lista o que fazer
+				result = await callAction(name, raw);
+			} catch (e) {
+				result = { ok: false, action: name, error: { code: e instanceof ActionError ? e.code : 'failed', message: (e as Error).message } };
 			}
-			await tick();
-			await run();
+			running = false;
 		} else choose(selected);
 	});
 </script>
@@ -135,9 +165,13 @@
 				{#if result.ok}<CircleCheck size={15} class="okc" /> {t('common.result')}{:else}<CircleAlert size={15} class="errc" /> {t('api.error', { code: result.error.code })}{/if}
 			</span>
 			{#if image}<div class="img"><img src={image} alt={t('api.image')} /></div>{/if}
+			{#if file?.startsWith('data:video/')}<!-- svelte-ignore a11y_media_has_caption --><video class="video" src={file} controls loop></video>{/if}
 			<pre class="out res" id="ub-result" data-action={result.action} data-status={result.ok ? 'ok' : 'error'}>{resultText}</pre>
-			<div class="row"><CopyButton text={resultText} label={t('api.copyJson')} /></div>
+			<div class="row"><CopyButton text={resultText} label={t('api.copyJson')} />{#if file}<a class="btn" href={file} download={`${result.action}.${extension(file)}`}><Download size={15} /> {t('api.download')}</a>{/if}</div>
 		</div>
+	{:else if standalone && (!ready || running)}
+		<!-- Pré-renderizado: é o que lê quem abre a URL sem executar JavaScript. -->
+		<pre class="out res" id="ub-result" data-status="pending" lang="en">{PENDING}</pre>
 	{/if}
 {/snippet}
 
@@ -151,13 +185,15 @@
 					<p>{t('api.intro')}</p>
 					<ul>
 						<li><strong>{t('api.introBrowser')}</strong> — WebMCP, <code>window.utilitybelt</code>, <code>/run?action=…</code></li>
-						<li><strong>{t('api.introPc')}</strong> — MCP (Claude, Copilot, Cursor, Gemini CLI): <code>bun run mcp</code></li>
-						<li><strong>{t('api.introTerminal')}</strong> — <code>bun run ub</code></li>
+						<li><strong>{t('api.introPc')}</strong> — MCP (Claude, Copilot, Cursor, Gemini CLI): <code>node ub.mjs mcp</code></li>
+						<li><strong>{t('api.introTerminal')}</strong> — <a href="/cli/ub.mjs" download>ub.mjs</a>: <code>node ub.mjs</code> · <code>node ub.mjs serve</code></li>
 					</ul>
 					<p>{t('api.guide')}: <a href="/llms.txt">/llms.txt</a> · {t('api.catalog')}: <a href="/tools.json">/tools.json</a></p>
 				</div>
 			</div>
 		{/if}
+
+		{#if standalone}{@render resultBlock()}{/if}
 
 		{#if action}
 			<header class="head">
@@ -169,8 +205,6 @@
 					{#if action.browserOnly}<span class="badge">{t('api.browserOnly')}</span>{/if}
 				</div>
 			</header>
-
-			{#if standalone}{@render resultBlock()}{/if}
 
 			<form class="stack" onsubmit={(e) => { e.preventDefault(); run(); }}>
 				<div class="fields">
@@ -263,7 +297,9 @@
 	.act code { font-size: 0.72rem; color: var(--text-3); font-family: var(--mono); }
 	.pad { padding: var(--space-2); }
 
-	.main { grid-column: 2; grid-row: 1; overflow: auto; padding: var(--space-4) var(--space-6) var(--space-8); display: grid; gap: var(--space-4); align-content: start; max-width: 980px; }
+	.main > :global(*) { min-width: 0; }
+	a.btn { text-decoration: none; }
+	.main { grid-column: 2; grid-row: 1; overflow: auto; grid-template-columns: minmax(0, 1fr); padding: var(--space-4) var(--space-6) var(--space-8); display: grid; gap: var(--space-4); align-content: start; max-width: 980px; }
 	.intro { display: flex; gap: var(--space-3); align-items: flex-start; padding: var(--space-3) var(--space-4); border: 1px solid var(--border); border-radius: var(--radius); background: rgb(255 255 255 / 0.025); color: var(--text-2); font-size: 0.86rem; line-height: 1.5; }
 	.intro :global(svg) { flex-shrink: 0; margin-top: 2px; color: var(--accent); }
 	.intro-txt { display: grid; gap: 6px; }
@@ -292,15 +328,17 @@
 	.snip { margin: 0; overflow-wrap: anywhere; word-break: normal; }
 	.img { background: #fff; border-radius: var(--radius); padding: var(--space-3); display: flex; justify-content: center; }
 	.img img { max-width: 100%; max-height: 280px; height: auto; image-rendering: pixelated; }
+	.video { width: 100%; max-height: 360px; border-radius: var(--radius); background: #000; }
 	.seg button { display: inline-flex; align-items: center; gap: 6px; }
 	:global(.spin) { animation: spin 0.9s linear infinite; }
 	@keyframes spin { to { transform: rotate(360deg); } }
 	@media (prefers-reduced-motion: reduce) { :global(.spin) { animation: none; } }
 
 	@media (max-width: 860px) {
-		.console { grid-template-columns: 1fr; grid-template-rows: auto minmax(0, 1fr); }
+		.console { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
 		.list { grid-column: 1; grid-row: 1; border-right: 0; border-bottom: 1px solid var(--border); max-height: 34vh; }
 		.main { grid-column: 1; grid-row: 2; padding: var(--space-4); }
-		.fields { grid-template-columns: 1fr; }
+		.fields { grid-template-columns: minmax(0, 1fr); }
+		.seg { flex-wrap: wrap; }
 	}
 </style>

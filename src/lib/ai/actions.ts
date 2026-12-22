@@ -20,16 +20,14 @@ import {
 import { describeCron } from '../tools/cron.ts';
 import { decodeWamid, encodeWamid, signWebhook, verifyWebhook } from '../tools/whatsapp.ts';
 import { LANGUAGES, getLanguage, languageFromName, detectLanguage, searchLanguages } from '../editor/languages.ts';
-import { ActionError, prepareInput, type Action, type ObjectSchema } from './schema.ts';
+import { ActionError, define, obj, prepareInput, type Action, type ActionContext } from './schema.ts';
+import { mediaActions } from './media-actions.ts';
 
 /** Versão do contrato das ações (nomes/parâmetros). Sobe o major se algo quebrar. */
-export const API_VERSION = '1.0.0';
+export const API_VERSION = '1.1.0';
 
 type Algo = 'SHA-1' | 'SHA-256' | 'SHA-384' | 'SHA-512';
 const ALGOS = ['SHA-1', 'SHA-256', 'SHA-384', 'SHA-512'] as const;
-
-const obj = (properties: ObjectSchema['properties'], required: string[] = []): ObjectSchema => ({ type: 'object', properties, required });
-const define = <I,>(a: Action<I>) => a as unknown as Action;
 
 function encodeBuf(buf: ArrayBuffer, encoding: string) {
 	return encoding === 'base64' ? toBase64(buf) : encoding === 'base64url' ? toBase64Url(toBase64(buf)) : toHex(buf);
@@ -720,7 +718,8 @@ export const actions: Action[] = [
 			const clean = value.replace(/[.\-/\s]/g, '').toUpperCase();
 			return { valid: validateCnpj(value), value: clean, formatted: clean.length === 14 ? maskCnpj(clean) : null, alphanumeric: /[A-Z]/.test(clean) };
 		}
-	})
+	}),
+	...mediaActions
 ];
 
 const registry = new Map<string, Action>();
@@ -738,14 +737,14 @@ export function listActions(opts: { includeBrowserOnly?: boolean } = {}) {
 }
 
 /** Executa uma ação validando a entrada. Sempre resolve com {ok, result|error}: fácil para qualquer cliente. */
-export async function callAction(name: string, input: unknown = {}): Promise<{ ok: true; action: string; result: unknown } | { ok: false; action: string; error: { code: string; message: string } }> {
+export async function callAction(name: string, input: unknown = {}, ctx: ActionContext = {}): Promise<{ ok: true; action: string; result: unknown } | { ok: false; action: string; error: { code: string; message: string } }> {
 	const a = registry.get(name);
 	try {
 		if (!a) {
 			const near = [...registry.keys()].filter((k) => k.includes(name.split('_')[0])).slice(0, 5);
 			throw new ActionError(`Unknown action "${name}".${near.length ? ` Did you mean: ${near.join(', ')}?` : ''} Call list() / tools/list to see all.`, 'not_found');
 		}
-		const result = await a.run(prepareInput(a.input, input) as never);
+		const result = await a.run(prepareInput(a.input, input) as never, ctx);
 		return { ok: true, action: name, result };
 	} catch (e) {
 		const err = e instanceof ActionError ? e : new ActionError((e as Error)?.message ?? String(e));
@@ -761,5 +760,9 @@ export const CATEGORY_LABELS: Record<Action['category'], string> = {
 	documentos: 'Documentos (BR)',
 	editor: 'Código e texto',
 	encode: 'Encode / decode',
+	imagem: 'Imagem',
+	pdf: 'PDF e scanner',
+	diagrama: 'Diagramas',
+	motion: 'Animação (Motion)',
 	app: 'Controle do app'
 };

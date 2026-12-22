@@ -6,21 +6,10 @@
 // - Evento "utilitybelt:ready" no window quando tudo está pronto.
 import { callAction, getAction, listActions, register, API_VERSION } from './actions.ts';
 import { appActions } from './app-actions.ts';
+import { toMcpContent } from './mcp-content.ts';
 import { describeAction, type Action } from './schema.ts';
 
 export const BRIDGE_VERSION = API_VERSION;
-
-type CallResult = Awaited<ReturnType<typeof callAction>>;
-
-/** Converte o resultado para o formato de conteúdo MCP (texto JSON + imagem quando houver PNG). */
-export function toMcpContent(r: CallResult) {
-	if (!r.ok) return { isError: true, content: [{ type: 'text' as const, text: `Error (${r.error.code}): ${r.error.message}` }] };
-	const content: ({ type: 'text'; text: string } | { type: 'image'; data: string; mimeType: string })[] = [{ type: 'text', text: JSON.stringify(r.result, null, 2) }];
-	const res = r.result as { dataUrl?: string };
-	const m = typeof res?.dataUrl === 'string' && res.dataUrl.match(/^data:(image\/[\w+.-]+);base64,(.+)$/);
-	if (m) content.push({ type: 'image', data: m[2], mimeType: m[1] });
-	return { content, structuredContent: r.result as Record<string, unknown> };
-}
 
 type ModelContext = {
 	registerTool?: (tool: unknown, opts?: { signal?: AbortSignal }) => unknown;
@@ -33,7 +22,7 @@ function webMcpTool(a: Action) {
 		title: a.title,
 		description: a.description,
 		inputSchema: describeAction(a).inputSchema,
-		annotations: { title: a.title, readOnlyHint: a.readOnly, destructiveHint: !a.readOnly, idempotentHint: a.readOnly, openWorldHint: false },
+		annotations: { title: a.title, readOnlyHint: a.readOnly, destructiveHint: !a.readOnly, idempotentHint: a.readOnly, openWorldHint: !!a.network },
 		execute: async (input: unknown) => toMcpContent(await callAction(a.name, input))
 	};
 }
@@ -92,7 +81,7 @@ export function installBridge() {
 			const a = getAction(name);
 			return a ? describeAction(a) : null;
 		},
-		call: callAction,
+		call: (name: string, input?: unknown) => callAction(name, input),
 		run,
 		actions: shortcuts,
 		help

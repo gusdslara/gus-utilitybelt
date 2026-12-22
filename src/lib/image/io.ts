@@ -703,7 +703,7 @@ async function exportPsd(doc: ImageDoc, opts: ExportOptions): Promise<Blob> {
 
 // ----- SVG -----
 
-type SvgCtx = { defs: string[]; id: number };
+export type SvgCtx = { defs: string[]; id: number };
 const nextId = (c: SvgCtx, p: string) => `${p}${++c.id}`;
 
 /** Gradiente/cor de preenchimento em coordenadas locais (0,0)-(w,h), igual ao `paintStyle` do render. */
@@ -730,7 +730,7 @@ function svgPaint(c: SvgCtx, p: Paint, w: number, h: number, attr: 'fill' | 'str
 const boxTransform = (v: VectorData) =>
 	`translate(${num(v.x + v.w / 2)} ${num(v.y + v.h / 2)})${v.rotation ? ` rotate(${num(v.rotation)})` : ''} translate(${num(-v.w / 2)} ${num(-v.h / 2)})`;
 
-function svgShape(c: SvgCtx, s: ShapeData): string {
+export function svgShape(c: SvgCtx, s: ShapeData): string {
 	const open = s.shape === 'line' || s.shape === 'arrow';
 	let attrs = open ? ' fill="none"' : svgPaint(c, s.fill, s.w, s.h);
 	const strokeColor = open ? s.stroke || (s.fill.kind === 'solid' ? s.fill.color : '#000') : s.stroke;
@@ -742,7 +742,7 @@ function svgShape(c: SvgCtx, s: ShapeData): string {
 	return `<path transform="${boxTransform(s)}" d="${shapeToSvgPath(s)}"${attrs}/>`;
 }
 
-function svgText(c: SvgCtx, t: TextData): string {
+export function svgText(c: SvgCtx, t: TextData): string {
 	const lines = t.text.split('\n');
 	const lineH = t.size * t.lineHeight;
 	const ax = t.align === 'left' ? 0 : t.align === 'center' ? t.w / 2 : t.w;

@@ -15,11 +15,22 @@ export type JsonSchema = {
 	required?: string[];
 	additionalProperties?: boolean;
 	examples?: unknown[];
+	/** 'application/json': a string é um JSON; também aceita o objeto direto. */
+	contentMediaType?: string;
 };
 
 export type ObjectSchema = JsonSchema & { type: 'object'; properties: Record<string, JsonSchema> };
 
-export type ActionCategory = 'seguranca' | 'dev' | 'conteudo' | 'whatsapp' | 'documentos' | 'editor' | 'encode' | 'app';
+export type ActionCategory = 'seguranca' | 'dev' | 'conteudo' | 'whatsapp' | 'documentos' | 'editor' | 'encode' | 'app' | 'imagem' | 'pdf' | 'diagrama' | 'motion';
+
+/** Acesso ao disco: só existe na CLI, no MCP local e em `ub serve --allow-files`. */
+export type FileIO = {
+	read(path: string): Promise<Uint8Array>;
+	/** Devolvem o caminho absoluto gravado. */
+	write(path: string, bytes: Uint8Array): Promise<string>;
+	temp(name: string, bytes: Uint8Array): Promise<string>;
+};
+export type ActionContext = { files?: FileIO };
 
 export type Action<I = Record<string, unknown>, O = unknown> = {
 	/** snake_case estável: é o nome usado por MCP, WebMCP, CLI e `?action=` */
@@ -35,8 +46,14 @@ export type Action<I = Record<string, unknown>, O = unknown> = {
 	/** Só existe no navegador (controla a UI, editor ou clipboard). */
 	browserOnly?: boolean;
 	examples?: I[];
-	run: (input: I) => O | Promise<O>;
+	/** Usa a internet (consulta externa ou download de modelo). Vira `openWorldHint` no MCP. */
+	network?: boolean;
+	run: (input: I, ctx: ActionContext) => O | Promise<O>;
 };
+
+/** Atalhos para declarar ações. */
+export const obj = (properties: ObjectSchema['properties'], required: string[] = []): ObjectSchema => ({ type: 'object', properties, required });
+export const define = <I,>(a: Action<I>) => a as unknown as Action;
 
 export class ActionError extends Error {
 	constructor(message: string, readonly code: 'not_found' | 'invalid_input' | 'failed' | 'unavailable' = 'failed') {
@@ -92,7 +109,7 @@ function coerce(v: unknown, p: JsonSchema, key: string): { value?: unknown; erro
 			return { error: `"${key}" must be true or false.` };
 		}
 		case 'array': {
-			const arr = Array.isArray(v) ? v : typeof v === 'string' ? (v.trim().startsWith('[') ? safeJson(v) : v.split(',')) : null;
+			const arr = Array.isArray(v) ? v : typeof v === 'string' ? (v.trim().startsWith('[') ? safeJson(v) : v.trim().startsWith('data:') ? [v] : v.split(',')) : null;
 			if (!Array.isArray(arr)) return { error: `"${key}" must be an array.` };
 			const items: unknown[] = [];
 			for (const [i, it] of arr.entries()) {
@@ -110,6 +127,7 @@ function coerce(v: unknown, p: JsonSchema, key: string): { value?: unknown; erro
 		default: {
 			if (typeof v !== 'string') {
 				if (typeof v === 'number' || typeof v === 'boolean') v = String(v);
+				else if (v && p.contentMediaType === 'application/json') v = JSON.stringify(v);
 				else return { error: `"${key}" must be a string.` };
 			}
 			const s = v as string;
@@ -143,6 +161,7 @@ export function describeAction(a: Action) {
 		category: a.category,
 		readOnly: a.readOnly,
 		browserOnly: !!a.browserOnly,
+		network: !!a.network,
 		inputSchema: { ...a.input, additionalProperties: false },
 		...(a.examples?.length ? { examples: a.examples } : {})
 	};

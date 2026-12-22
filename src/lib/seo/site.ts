@@ -1,6 +1,6 @@
 // Endereço público do site, usado em canonical, hreflang, sitemap, robots e JSON-LD.
 // Domínio padrão provisório: o dono confirma o definitivo (ou define PUBLIC_SITE_URL no build).
-export const SITE_URL = (import.meta.env.PUBLIC_SITE_URL as string | undefined)?.replace(/\/$/, '') || 'https://utilitybelt.gustavolara.pro';
+export const SITE_URL = (import.meta.env?.PUBLIC_SITE_URL as string | undefined)?.replace(/\/$/, '') || 'https://utilitybelt.gustavolara.pro';
 
 export const SITE_NAME = 'Gus Utility Belt';
 

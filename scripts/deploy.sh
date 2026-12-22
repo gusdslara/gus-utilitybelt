@@ -37,6 +37,9 @@ header {
 header @immutable Cache-Control "public, max-age=31536000, immutable"
 @revalidate not path /_app/immutable/*
 header @revalidate Cache-Control "public, max-age=0, must-revalidate"
+# Catálogo e pacotes para IAs: qualquer página pode ler (arquivos públicos, sem cookies).
+@public path /cli/* /tools.json /openapi.json /llms.txt
+header @public Access-Control-Allow-Origin "*"
 @slash path_regexp slash ^(.+)/\$
 redir @slash {re.slash.1} 308
 try_files {path} {path}.html {path}/index.html
@@ -52,7 +55,7 @@ echo "› Caddy: $DOMAIN"
 python3 "$DEPLOYER" "${KEY_ARGS[@]}" caddy add-domain "$DOMAIN" --extra "$EXTRA"
 
 echo "› conferindo"
-for path in / /png-para-webp /image-converter /sitemap.xml /robots.txt /llms.txt; do
+for path in / /png-para-webp /image-converter /sitemap.xml /robots.txt /llms.txt /tools.json /openapi.json /cli/ub.mjs /cli/lib.mjs /cli/ub.tgz /cli/manifest.json; do
 	code=$(curl -s -o /dev/null -w '%{http_code}' "https://$DOMAIN$path" || true)
 	echo "  $code  https://$DOMAIN$path"
 done

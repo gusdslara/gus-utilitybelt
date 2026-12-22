@@ -78,19 +78,35 @@ Interface em **português, inglês, espanhol e francês**, no mesmo modelo da la
 ## IA e automação
 
 Toda ferramenta também é uma **ação** com nome estável e JSON Schema, definida uma vez em `src/lib/ai/actions.ts`.
-O mesmo catálogo alimenta todas as interfaces abaixo; nada sai da máquina.
+O mesmo catálogo alimenta todas as interfaces abaixo.
+
+**Nada é processado no servidor.** O site é estático: entrega um arquivo e quem executa é a máquina de quem chama. Os binários WASM vêm do jsDelivr e os modelos de IA do Hugging Face, com versão e SHA-256 fixos e cache local. Uma IA que só lê URLs (sem terminal, sem JavaScript e sem acesso à rede local) não consegue executar as ferramentas.
+
+```bash
+curl -fsSLO https://utilitybelt.gustavolara.pro/cli/ub.mjs   # arquivo único, Node 20+, Bun ou Deno
+node ub.mjs uuid_generate --version 7
+node ub.mjs image_convert foto.png --format webp --output foto.webp
+node ub.mjs mcp                                              # servidor MCP (stdio)
+node ub.mjs serve                                            # http://127.0.0.1:7717/api/<ação>, /openapi.json, /mcp
+node ub.mjs setup --models                                   # baixa tudo para uso offline
+npx -y https://utilitybelt.gustavolara.pro/cli/ub.tgz mcp    # sem baixar antes
+```
+
+`ub serve` escuta só em 127.0.0.1, recusa chamadas vindas de páginas da web e só lê/grava arquivos com `--allow-files`.
 
 | Quem usa | Como | Onde |
 | --- | --- | --- |
-| IA de navegador que só abre links e lê a página (Brave Leo, Copilot no Edge, Gemini no Chrome, Comet, Atlas, Claude in Chrome) | `/run?action=<nome>&<param>=<valor>` → JSON em `<pre id="ub-result" data-status="ok\|error">` | `src/routes/run` |
+| IA de navegador que só abre links e lê a página (Brave Leo, Copilot no Edge, Gemini no Chrome, Comet, Atlas, Claude in Chrome) | `/run?action=<nome>&<param>=<valor>` → JSON em `<pre id="ub-result" data-status="pending\|ok\|error">` | `src/routes/run` |
 | Agente de navegador com WebMCP | ferramentas registradas em `navigator.modelContext` ao abrir a página | `src/lib/ai/bridge.ts` |
 | Agente que executa JS, Playwright, extensões, você no console | `await utilitybelt.call('uuid_generate', { version: 7 })` | `window.utilitybelt` |
 | Página que embute o app em iframe | `postMessage({ type: 'utilitybelt:call', id, name, input })` (só ações puras) | `bridge.ts` |
-| IA no PC (Claude Desktop/Code, VS Code Copilot, Cursor, Windsurf, Gemini CLI, Zed, Cline) | servidor **MCP stdio**: `bun run mcp` | `cli/mcp.ts` |
-| Terminal e scripts | `bun run ub <ação> …` (saída JSON) | `cli/ub.ts` |
-| Descoberta | `/llms.txt` (guia para LLMs) e `/tools.json` (catálogo com schemas) | `src/lib/ai/docs.ts` |
+| IA no PC (Claude Desktop/Code, VS Code Copilot, Cursor, Windsurf, Gemini CLI, Zed, Cline) | servidor **MCP stdio**: `node ub.mjs mcp` (no repositório, `bun run mcp`) | `cli/mcp.ts` |
+| Terminal e scripts | `node ub.mjs <ação> …` (no repositório, `bun run ub`), saída JSON | `cli/ub.ts` |
+| IA ou programa que só faz HTTP, na mesma máquina | `node ub.mjs serve` → `GET/POST http://127.0.0.1:7717/api/<ação>` | `cli/serve.ts` |
+| Outra página web | `import { callAction } from 'https://utilitybelt.gustavolara.pro/cli/lib.mjs'` | `cli/lib.ts` |
+| Descoberta | `/llms.txt` (guia para LLMs) e `/tools.json` (catálogo com schemas) e `/openapi.json` (API local) | `src/lib/ai/docs.ts` |
 
-**Ações (33 puras)**: `password_generate`, `password_strength`, `hmac_sign`, `hmac_verify`, `hash_digest`, `uuid_generate`, `uuid_inspect`, `cron_explain`, `regex_test`, `timestamp_convert`, `url_parse`, `language_detect`, `languages_list`, `code_format`, `text_diff`, `base64`, `url_encode`, `html_entities`, `string_escape`, `jwt_decode`, `fake_data_generate`, `lorem_generate`, `qr_generate`, `barcode_generate`, `whatsapp_link`, `whatsapp_webhook_sign`, `whatsapp_webhook_verify`, `wamid_decode`, `wamid_encode`, `cpf_generate`, `cpf_validate`, `cnpj_generate`, `cnpj_validate`.
+**Ações (57 fora do app)**: `password_generate`, `password_strength`, `hmac_sign`, `hmac_verify`, `hash_digest`, `uuid_generate`, `uuid_inspect`, `cron_explain`, `regex_test`, `timestamp_convert`, `url_parse`, `language_detect`, `languages_list`, `code_format`, `text_diff`, `base64`, `url_encode`, `html_entities`, `string_escape`, `jwt_decode`, `fake_data_generate`, `lorem_generate`, `qr_generate`, `barcode_generate`, `whatsapp_link`, `whatsapp_webhook_sign`, `whatsapp_webhook_verify`, `wamid_decode`, `wamid_encode`, `cpf_generate`, `cpf_validate`, `cnpj_generate`, `cnpj_validate`, `image_info`, `image_convert`, `image_convert_batch`, `image_edit`, `image_filters_list`, `image_filter`, `image_compose`, `image_select`, `image_remove_background`, `image_smart_select`, `pdf_create`, `document_scan`, `diagram_options`, `diagram_create`, `motion_options`, `motion_create`, `lottie_info`, `lottie_edit`, `cep_lookup`, `cep_generate`, `regex_explain`, `regex_library`, `url_build`, `markdown_render`.
 **Só no navegador (8)**, controlam a tela e os dados do app: `app_open`, `app_state`, `editor_list_files`, `editor_read_file`, `editor_write_file`, `editor_new_draft`, `clipboard_history`, `clipboard_copy`.
 
 Regras de entrada: parâmetro desconhecido é rejeitado; strings viram número/booleano conforme o schema; defaults aplicados; o erro diz como corrigir. Resposta sempre `{ ok, result }` ou `{ ok: false, error: { code, message } }`.
@@ -130,7 +146,7 @@ bun run ub whatsapp_webhook_sign --app-secret "$APP_SECRET" --body @payload.json
 Com `bun link`, os comandos `ub` e `ub-mcp` ficam globais.
 
 ### Nova ação
-Adicione um objeto em `actions` (`src/lib/ai/actions.ts`) com `name`, `description`, `input` (JSON Schema) e `run`. Ela aparece sozinha no MCP, WebMCP, CLI, `/run`, console, `/tools.json` e `/llms.txt`. Coloque um teste em `actions.test.ts`.
+Adicione um objeto em `actions` (`src/lib/ai/actions.ts`) com `name`, `description`, `input` (JSON Schema) e `run`. Ela aparece sozinha no MCP, WebMCP, CLI, `/run`, console, `/tools.json` e `/llms.txt`. Coloque um teste em `actions.test.ts` (ou `media-actions.test.ts`) e o título nos 4 idiomas em `src/lib/i18n/messages/api.ts`. Biblioteca pesada entra por `import()` dinâmico; WASM novo entra em `scripts/assets.ts` + `bun run assets`.
 
 ## Scripts
 Gerenciador e runtime: **Bun** (`bun.lock`).

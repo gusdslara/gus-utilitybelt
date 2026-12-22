@@ -1,0 +1,86 @@
+{
+	"png.wasm": {
+		"package": "@jsquash/png",
+		"version": "3.1.1",
+		"file": "codec/pkg/squoosh_png_bg.wasm",
+		"sha256": "263d6e658808a74b72a1a99c5cc1d619237e70c150db6e41d5d84d3d117ab9be"
+	},
+	"jpeg-enc.wasm": {
+		"package": "@jsquash/jpeg",
+		"version": "1.6.0",
+		"file": "codec/enc/mozjpeg_enc.wasm",
+		"sha256": "24d4177f1c4963e2058b107189249651c61fdef125570e79b1dfb63c8bb49326"
+	},
+	"jpeg-dec.wasm": {
+		"package": "@jsquash/jpeg",
+		"version": "1.6.0",
+		"file": "codec/dec/mozjpeg_dec.wasm",
+		"sha256": "a7c4b12169817e779ff4af137981393ae924944e167ad1bd95747c9199162d3e"
+	},
+	"webp-enc.wasm": {
+		"package": "@jsquash/webp",
+		"version": "1.5.0",
+		"file": "codec/enc/webp_enc_simd.wasm",
+		"sha256": "39c279269ec1163b987b6d69749458e3d5b03b9585f58b6ca5455b76b504a305"
+	},
+	"webp-dec.wasm": {
+		"package": "@jsquash/webp",
+		"version": "1.5.0",
+		"file": "codec/dec/webp_dec.wasm",
+		"sha256": "30fb52fa2a80166d25ba7debf902218904ba1f05ccce9f959f722beff9e2f344"
+	},
+	"avif-enc.wasm": {
+		"package": "@jsquash/avif",
+		"version": "2.1.1",
+		"file": "codec/enc/avif_enc.wasm",
+		"sha256": "d9f2a95164362af48558d176e619becfd49dd97b50b86c679b47100860522b3d"
+	},
+	"avif-dec.wasm": {
+		"package": "@jsquash/avif",
+		"version": "2.1.1",
+		"file": "codec/dec/avif_dec.wasm",
+		"sha256": "5c35dde23dfd862088a49a6b8a9fe81f9f9a1a46aaa27de7efd7baa7611c4b47"
+	},
+	"resvg.wasm": {
+		"package": "@resvg/resvg-wasm",
+		"version": "2.6.2",
+		"file": "index_bg.wasm",
+		"sha256": "22bf6e9f9a100d972da0411a69c5ba504367fc1fa87b3b64e3f35e53926d2d70"
+	},
+	"lottie.wasm": {
+		"package": "@lottiefiles/dotlottie-web",
+		"version": "0.85.0",
+		"file": "dist/dotlottie-player.wasm",
+		"sha256": "f38ad9ac6bf77bbfd28aecb1434f7f0cea9faa0ed3549f325f26ffe8cae89306"
+	},
+	"h264.js": {
+		"package": "h264-mp4-encoder",
+		"version": "1.0.12",
+		"file": "embuild/dist/h264-mp4-encoder.web.js",
+		"sha256": "db5e45cc1367dc467f876944d9b16eb30f8e984384587c8c00f8d973aff68ce7"
+	},
+	"onnx.wasm": {
+		"package": "onnxruntime-web",
+		"version": "1.31.1",
+		"file": "dist/ort-wasm-simd-threaded.wasm",
+		"sha256": "4b884c203b0fa48d057be3332c65513ff85aa3c5bddd6946acc0fab7ecda001d"
+	},
+	"inter-400.ttf": {
+		"package": "@expo-google-fonts/inter",
+		"version": "0.4.3",
+		"file": "400Regular/Inter_400Regular.ttf",
+		"sha256": "a414b48aa577ef2c62ebb135341ddeef33ee26a4f5dc9f787f93c1aab08ebb50"
+	},
+	"inter-700.ttf": {
+		"package": "@expo-google-fonts/inter",
+		"version": "0.4.3",
+		"file": "700Bold/Inter_700Bold.ttf",
+		"sha256": "fbe825cbfc749317f57a1433d3905aa9d3f388732fd29b8e8a36f34845e3bc3e"
+	},
+	"mono-400.ttf": {
+		"package": "@expo-google-fonts/jetbrains-mono",
+		"version": "0.4.1",
+		"file": "400Regular/JetBrainsMono_400Regular.ttf",
+		"sha256": "b6b1ff4ddefe36d7f2a6174e1d001cab374e594519ee9049af028d577b64c5f5"
+	}
+}
